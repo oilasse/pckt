@@ -48,18 +48,18 @@ export function initScope(onTap) {
 const AIR = 'Aircraft: <a href="https://flyitalyadsb.com">FlyItalyADSB</a>, <a href="https://adsb.lol">adsb.lol</a>, <a href="https://adsb.fi">adsb.fi</a>';
 let base = null;
 
-// Mapbox when a token is set, CARTO otherwise.
+// Mapbox when a token is set, otherwise OpenStreetMap's public tiles (no key, credit required).
 export function setBasemap() {
   if (base) map.removeLayer(base);
   const token = (settings.mapboxToken || MAPBOX_TOKEN || '').trim();
   base = token
     ? L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`, {
-      tileSize: 512, zoomOffset: -1, maxZoom: 18,
+      tileSize: 512, zoomOffset: -1, maxZoom: 18, className: 'tiles-dark',
       attribution: `${AIR} | &copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/">Improve this map</a>`,
     })
-    : L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 18,
-      attribution: `${AIR} | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, className: 'tiles-osm',
+      attribution: `${AIR} | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors`,
     });
   base.addTo(map);
 }

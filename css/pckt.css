@@ -38,7 +38,8 @@ main { position: fixed; inset: 0; }
 
 #map { position: absolute; inset: 0; background: var(--bg); }
 .leaflet-container { background: var(--bg); font: inherit; }
-.leaflet-tile-pane { filter: invert(1) grayscale(1) contrast(1.35) brightness(.7) sepia(1) hue-rotate(85deg) saturate(2.2) brightness(.6); }
+.tiles-dark { filter: grayscale(1) sepia(1) hue-rotate(85deg) saturate(2.6) brightness(.62) contrast(1.15); }
+.tiles-osm { filter: invert(1) grayscale(1) contrast(1.35) brightness(.7) sepia(1) hue-rotate(85deg) saturate(2.2) brightness(.6); }
 .leaflet-control-attribution { background: rgba(2, 8, 5, .7) !important; color: var(--dim) !important; font-size: 9px; }
 .leaflet-control-attribution a { color: var(--dim) !important; }
 .leaflet-bottom { bottom: calc(var(--bot) + 52px); }
