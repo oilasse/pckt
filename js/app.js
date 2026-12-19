@@ -1,7 +1,7 @@
 // Shared app state and per-aircraft facts used by every view.
-import { settings } from './store.js?v=202612191650';
-import { DB, planes } from './data.js?v=202612191650';
-import { look, sizeOf, reasons, typeName, operator, altFt, FT, soonVisible, watchMatch, spotsFor } from './sky.js?v=202612191650';
+import { settings } from './store.js?v=202612191654';
+import { DB, planes } from './data.js?v=202612191654';
+import { look, sizeOf, reasons, typeName, operator, altFt, FT, soonVisible, watchMatch, spotsFor } from './sky.js?v=202612191654';
 
 export const app = {
   obs: settings.obs,      // {lat, lon, elevM, t}

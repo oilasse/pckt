@@ -1,12 +1,12 @@
 // Picket: wiring for the views, polling, location and push.
-import { settings, saveSettings } from './store.js?v=202612191650';
-import { loadDb, poll, onUpdate, planes, feed, posNow } from './data.js?v=202612191650';
-import { app, info } from './app.js?v=202612191650';
-import { initScope, map, viewRadiusNm } from './scope.js?v=202612191650';
-import { openSheet, closeSheet, refresh } from './detail.js?v=202612191650';
-import { initSky, drawSky, initLog, renderLog, syncLog, renderSet, initSearch, initWatch, renderWatch, syncSoon } from './views.js?v=202612191650';
-import { distM, isNight } from './sky.js?v=202612191650';
-import * as push from './push.js?v=202612191650';
+import { settings, saveSettings } from './store.js?v=202612191654';
+import { loadDb, poll, onUpdate, planes, feed, posNow } from './data.js?v=202612191654';
+import { app, info } from './app.js?v=202612191654';
+import { initScope, map, viewRadiusNm } from './scope.js?v=202612191654';
+import { openSheet, closeSheet, refresh } from './detail.js?v=202612191654';
+import { initSky, drawSky, initLog, renderLog, syncLog, renderSet, initSearch, initWatch, renderWatch, syncSoon } from './views.js?v=202612191654';
+import { distM, isNight } from './sky.js?v=202612191654';
+import * as push from './push.js?v=202612191654';
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 6000;
@@ -155,7 +155,7 @@ function openFromUrl(url) {
   history.replaceState(null, '', location.pathname);
   const go = async () => {
     if (!planes.has(hex)) {
-      const { find } = await import('./data.js?v=202612191650');
+      const { find } = await import('./data.js?v=202612191654');
       const r = await find(hex).catch(() => []);
       if (r[0]) planes.set(hex, { ac: r[0], trail: [], firstT: Date.now(), lastLive: Date.now(), live: true });
     }

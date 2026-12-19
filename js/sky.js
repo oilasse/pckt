@@ -123,15 +123,18 @@ export const SIGHT = { strict: 6, normal: 4, generous: 2.5 };
 export const MIN_ELEV = 4;                 // degrees above the horizon (trees, buildings)
 
 // Where to look for an aircraft from an observer {lat, lon, elevM}.
-// Horizon mask: 8 numbers, degrees blocked (trees, houses) toward N, NE, E, SE, S, SW, W, NW.
-// Interpolated between those directions; never below MIN_ELEV.
+// Horizon mask: degrees blocked (trees, houses) at evenly spaced directions starting at north:
+// 36 values (every 10°), or 8 (every 45°) from older saves. Interpolated; never below MIN_ELEV.
+export const HZ_N = 36;
 export function horizonAt(horizon, az) {
-  if (!Array.isArray(horizon) || horizon.length !== 8) return MIN_ELEV;
-  const x = ((((az % 360) + 360) % 360) / 45);
-  const i = Math.floor(x) % 8, f = x - Math.floor(x);
-  const v = (+horizon[i] || 0) * (1 - f) + (+horizon[(i + 1) % 8] || 0) * f;
+  const n = Array.isArray(horizon) ? horizon.length : 0;
+  if (n !== 8 && n !== 36) return MIN_ELEV;
+  const x = ((((az % 360) + 360) % 360) / (360 / n));
+  const i = Math.floor(x) % n, f = x - Math.floor(x);
+  const v = (+horizon[i] || 0) * (1 - f) + (+horizon[(i + 1) % n] || 0) * f;
   return Math.max(MIN_ELEV, v);
 }
+export const spotLabel = sp => (sp.yard ? `${sp.yard} – ${sp.name}` : sp.name);
 
 // Horizon spots (front yard, back yard...) only apply near home, where they were traced.
 export const HOME_RADIUS_M = 400;
@@ -157,7 +160,7 @@ export function look(obs, ac, sizeM, sight = 'normal', opts = {}) {
   const need = (SIGHT[sight] || SIGHT.normal) * (opts.night ? 0.5 : 1);
   let minElev = horizonAt(opts.horizon, az), spots = null;
   if (Array.isArray(opts.horizons) && opts.horizons.length) {
-    const per = opts.horizons.map(sp => ({ name: sp.name, m: horizonAt(sp.h, az) }));
+    const per = opts.horizons.map(sp => ({ name: spotLabel(sp), m: horizonAt(sp.h, az) }));
     minElev = Math.min(...per.map(x => x.m));
     spots = per.filter(x => elev >= x.m).map(x => x.name);
     if (spots.length === per.length) spots = null;          // every spot sees it: no need to say where

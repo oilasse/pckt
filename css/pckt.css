@@ -119,6 +119,10 @@ main { position: fixed; inset: 0; }
 
 /* night: everything in dim red to keep night vision */
 html.night { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(.62); }
+.horizon36 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 6px 0; }
+.horizon36 label { display: flex; flex-direction: column; font-size: 10px; color: var(--dim); }
+.horizon36 input { width: 100%; padding: 4px; }
+.hzprev { flex: none; }
 .spot { border: 1px solid var(--line); padding: 6px 8px; margin: 8px 0; }
 #trace { position: fixed; inset: 0; z-index: 1400; background: #000; color: var(--fg); }
 #trace video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .75; }

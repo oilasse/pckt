@@ -1,9 +1,9 @@
 // The radar scope: Leaflet map with a canvas on top for the sweep, range rings and targets.
-import { settings, saveSettings } from './store.js?v=202612191650';
-import { DEFAULT_CENTER, MAPBOX_TOKEN } from './config.js?v=202612191650';
-import { planes, posNow, feed } from './data.js?v=202612191650';
-import { app, info, passes, ident } from './app.js?v=202612191650';
-import { NM, distM } from './sky.js?v=202612191650';
+import { settings, saveSettings } from './store.js?v=202612191654';
+import { DEFAULT_CENTER, MAPBOX_TOKEN } from './config.js?v=202612191654';
+import { planes, posNow, feed } from './data.js?v=202612191654';
+import { app, info, passes, ident } from './app.js?v=202612191654';
+import { NM, distM } from './sky.js?v=202612191654';
 
 export let map;
 let cv, ctx, W = 0, H = 0, dpr = 1;

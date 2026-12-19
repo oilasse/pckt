@@ -54,8 +54,12 @@ function cleanRules(r) {
   if (Array.isArray(r.rareTypes)) out.rareTypes = r.rareTypes.map(s => String(s).toUpperCase().trim()).filter(s => /^[A-Z0-9]{1,5}$/.test(s)).slice(0, 300);
   if (['strict', 'normal', 'generous'].includes(r.sight)) out.sight = r.sight;
   if (typeof r.soon === 'boolean') out.soon = r.soon;
-  const h8 = h => (Array.isArray(h) && h.length === 8 ? h : [0, 0, 0, 0, 0, 0, 0, 0]).map(v => Math.min(60, Math.max(0, Math.round(+v || 0))));
-  if (Array.isArray(r.horizons)) out.horizons = r.horizons.slice(0, 4).map((sp, k) => ({ name: String(sp?.name || `Spot ${k + 1}`).slice(0, 24), h: h8(sp?.h) }));
+  const hz = h => (Array.isArray(h) && (h.length === 8 || h.length === 36) ? h : Array(36).fill(0)).map(v => Math.min(60, Math.max(0, Math.round(+v || 0))));
+  if (Array.isArray(r.horizons)) {
+    out.horizons = r.horizons.slice(0, 8).map((sp, k) => ({
+      yard: String(sp?.yard || '').slice(0, 16), name: String(sp?.name || `Spot ${k + 1}`).slice(0, 24), h: hz(sp?.h),
+    }));
+  }
   if (r.home && Number.isFinite(+r.home.lat) && Number.isFinite(+r.home.lon)) out.home = { lat: +r.home.lat, lon: +r.home.lon };
   else if (r.home === null) out.home = null;
   if (Array.isArray(r.watch)) {

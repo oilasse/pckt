@@ -1,24 +1,23 @@
 // Horizon tracing: stand in a spot, aim the camera along the tops of trees and roofs,
 // and tap MARK at each high point. Heading and tilt come from the phone's sensors.
-import { compass } from './sky.js?v=202612191650';
+import { compass, spotLabel } from './sky.js?v=202612191654';
 
-const DIR8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
-// marks [{az, el}] -> 8 numbers: highest mark within each 45° sector, gaps filled
-// by interpolating around the circle from the nearest marked sectors.
-export function sectorsFrom(marks) {
-  const v = Array(8).fill(null);
+// marks [{az, el}] -> n numbers (every 360/n degrees from north): the highest mark in each slice,
+// gaps filled by interpolating around the circle between the nearest marked slices.
+export function sectorsFrom(marks, n = 36) {
+  const step = 360 / n;
+  const v = Array(n).fill(null);
   for (const m of marks) {
-    const k = Math.round((((m.az % 360) + 360) % 360) / 45) % 8;
+    const k = Math.round((((m.az % 360) + 360) % 360) / step) % n;
     v[k] = Math.max(v[k] ?? 0, m.el);
   }
-  const known = v.map((x, k) => (x == null ? null : k)).filter(k => k != null);
-  if (!known.length) return Array(8).fill(0);
+  if (!v.some(x => x != null)) return Array(n).fill(0);
   return v.map((x, k) => {
     if (x != null) return Math.min(60, Math.max(0, Math.round(x)));
     let a = k, b = k, da = 0, db = 0;
-    while (v[a] == null) { a = (a + 7) % 8; da++; }
-    while (v[b] == null) { b = (b + 1) % 8; db++; }
+    while (v[a] == null) { a = (a + n - 1) % n; da++; }
+    while (v[b] == null) { b = (b + 1) % n; db++; }
     return Math.min(60, Math.max(0, Math.round((v[a] * db + v[b] * da) / (da + db))));
   });
 }
@@ -37,8 +36,8 @@ export async function openTrace(spot, onSave) {
   el.innerHTML = `
     <video playsinline muted autoplay></video>
     <div class="cross"></div><div class="crossv"></div>
-    <div class="hud"><div>TRACING: <b>${spot.name}</b></div><div class="read" id="tRead">waiting for sensors</div>
-      <div class="note" id="tHint">Hold the phone upright and put the line on the top of the trees or roof, then tap MARK. Do every high point all the way around.</div></div>
+    <div class="hud"><div>TRACING: <b>${spotLabel(spot)}</b></div><div class="read" id="tRead">waiting for sensors</div>
+      <div class="note" id="tHint">Hold the phone upright and put the line on the top of the trees or roof, then tap MARK. Turn a little and mark again, all the way around. Mark gaps between trees too.</div></div>
     <div class="foot"><canvas id="tPlot"></canvas><div id="tVals" class="note" style="text-align:center"></div>
       <button class="mark" id="tMark">MARK</button>
       <div class="btns"><button id="tUndo">UNDO</button><button id="tCancel">CANCEL</button><button id="tSave" style="margin-left:auto">SAVE</button></div></div>`;
@@ -66,15 +65,15 @@ export async function openTrace(spot, onSave) {
     c.width = w * dpr; c.height = w * dpr;
     const g = c.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cx = w / 2, R = w / 2 - 12, h = sectorsFrom(marks);
+    const cx = w / 2, R = w / 2 - 12, h = sectorsFrom(marks), n = h.length;
     g.strokeStyle = '#1f7a47';
     g.beginPath(); g.arc(cx, cx, R, 0, Math.PI * 2); g.stroke();
     g.beginPath(); g.arc(cx, cx, R * 60 / 90, 0, Math.PI * 2); g.stroke();
     g.fillStyle = 'rgba(70,255,150,0.18)';
     g.beginPath();
     for (let d = 0; d <= 360; d += 5) {
-      const x8 = d / 45, i = Math.floor(x8) % 8, f = x8 - Math.floor(x8);
-      const v = h[i] * (1 - f) + h[(i + 1) % 8] * f, r = R * (90 - v) / 90, a = d * Math.PI / 180;
+      const xx = d / (360 / n), i = Math.floor(xx) % n, f = xx - Math.floor(xx);
+      const v = h[i] * (1 - f) + h[(i + 1) % n] * f, r = R * (90 - v) / 90, a = d * Math.PI / 180;
       d ? g.lineTo(cx + Math.sin(a) * r, cx - Math.cos(a) * r) : g.moveTo(cx + Math.sin(a) * r, cx - Math.cos(a) * r);
     }
     g.arc(cx, cx, R, -Math.PI / 2, Math.PI * 1.5, false);
@@ -83,8 +82,8 @@ export async function openTrace(spot, onSave) {
     for (const m of marks) { const r = R * (90 - m.el) / 90, a = m.az * Math.PI / 180; g.fillRect(cx + Math.sin(a) * r - 1.5, cx - Math.cos(a) * r - 1.5, 3, 3); }
     if (az != null) { const a = az * Math.PI / 180; g.strokeStyle = '#46ff96'; g.beginPath(); g.moveTo(cx, cx); g.lineTo(cx + Math.sin(a) * R, cx - Math.cos(a) * R); g.stroke(); }
     g.fillStyle = '#1f7a47'; g.font = '10px Scope, monospace'; g.textAlign = 'center'; g.fillText('N', cx, 9);
-    const done = new Set(marks.map(m => Math.round((((m.az % 360) + 360) % 360) / 45) % 8));
-    $('tVals').textContent = DIR8.map((d, k) => `${d} ${done.has(k) ? h[k] + '°' : '-'}`).join('  ');
+    const done = new Set(marks.map(m => Math.round((((m.az % 360) + 360) % 360) / 10) % 36));
+    $('tVals').textContent = `${marks.length} marks · ${Math.round(done.size / 36 * 100)}% of the way around (every 10°)`;
   };
   let seen = false;
   const tick = setInterval(() => {

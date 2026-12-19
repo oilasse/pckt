@@ -1,11 +1,11 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191650';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191650';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191650';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M } from './sky.js?v=202612191650';
-import { openTrace } from './trace.js?v=202612191650';
-import * as push from './push.js?v=202612191650';
-import { setBasemap } from './scope.js?v=202612191650';
+import { planes, find, feed } from './data.js?v=202612191654';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191654';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191654';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191654';
+import { openTrace } from './trace.js?v=202612191654';
+import * as push from './push.js?v=202612191654';
+import { setBasemap } from './scope.js?v=202612191654';
 
 const $ = id => document.getElementById(id);
 
@@ -69,12 +69,12 @@ export function drawSky() {
   }
   // horizon mask: shade what trees and buildings block
   const spots = spotsFor(settings.rules, app.obs);
-  const hz = spots ? [0, 45, 90, 135, 180, 225, 270, 315].map(d => Math.min(...spots.map(sp => horizonAt(sp.h, d)))) : null;
-  if (hz && hz.some(v => +v > 4)) {
+  const blockedAt = d => Math.min(...spots.map(sp => horizonAt(sp.h, d)));
+  if (spots && spots.some(sp => sp.h.some(v => +v > 4))) {
     g.beginPath();
     g.arc(cx, cy, R, 0, Math.PI * 2);
     for (let d = 360; d >= 0; d -= 5) {
-      const a = (d - rot) * Math.PI / 180, r = R * (90 - horizonAt(hz, d)) / 90;
+      const a = (d - rot) * Math.PI / 180, r = R * (90 - blockedAt(d)) / 90;
       const x = cx + Math.sin(a) * r, y = cy - Math.cos(a) * r;
       d === 360 ? g.moveTo(x, y) : g.lineTo(x, y);
     }
@@ -297,11 +297,15 @@ export async function renderSet() {
   <h3>YOUR HORIZON</h3>
   <p>Where you watch from at home, and how high trees and houses block the view from each spot. A plane counts as visible if any spot can see it, and alerts say which spot to go to.</p>
   ${(r.horizons || []).map((sp, k) => `<div class="spot">
-    <div class="row"><input type="text" data-spname="${k}" value="${esc(sp.name)}" style="flex:1"><button data-sptrace="${k}">TRACE</button><button data-spdel="${k}">X</button></div>
-    <div class="horizon">${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((d, j) => `<label>${d}<input type="number" inputmode="numeric" min="0" max="60" step="1" data-sp="${k}" data-hz="${j}" value="${sp.h[j] || 0}"></label>`).join('')}</div>
+    <div class="row"><input type="text" list="yards" data-spyard="${k}" value="${esc(sp.yard || '')}" placeholder="Yard" style="width:6.5em"><input type="text" data-spname="${k}" value="${esc(sp.name)}" placeholder="Spot" style="flex:1;min-width:0"></div>
+    <div class="row"><canvas class="hzprev" data-spprev="${k}" width="120" height="120"></canvas><div style="flex:1">
+      <div class="btns"><button data-sptrace="${k}">TRACE</button><button data-spedit="${k}">EDIT</button><button data-spdel="${k}">X</button></div>
+      <p class="note">${sp.h.some(v => +v > 0) ? `Blocked up to ${Math.max(...sp.h)}°, lowest ${Math.min(...sp.h)}°.` : 'Not traced yet.'}</p></div></div>
+    <div class="horizon36 hidden" data-spgrid="${k}">${Array.from({ length: HZ_N }, (_, j) => `<label>${j * 10}°<input type="number" inputmode="numeric" min="0" max="60" step="1" data-sp="${k}" data-hz="${j}" value="${Math.round(hzRaw(sp.h, j * 10))}"></label>`).join('')}</div>
   </div>`).join('')}
-  <div class="btns">${(r.horizons || []).length < 4 ? '<button id="sSpotAdd">ADD SPOT</button>' : ''}<button id="sHome">SET HOME HERE</button></div>
-  <p class="note">${r.home ? `Home: ${r.home.lat.toFixed(4)}, ${r.home.lon.toFixed(4)}. ${app.obs ? (distM(app.obs.lat, app.obs.lon, r.home.lat, r.home.lon) <= HOME_RADIUS_M ? 'You are at home, so these horizons apply.' : 'You are away from home, so only the 4° minimum applies.') : ''}` : 'No home set yet. TRACE or SET HOME HERE sets it to where you are now.'} TRACE: stand in that spot, aim the camera along the tops of the trees and roofs all the way around, and tap MARK at each high point. Degrees in the boxes are how high the view is blocked; below 4° always counts as blocked.</p>
+  <datalist id="yards"><option value="Front"><option value="Back"><option value="Side"></datalist>
+  <div class="btns">${(r.horizons || []).length < 8 ? '<button id="sSpotAdd">ADD SPOT</button>' : ''}<button id="sHome">SET HOME HERE</button></div>
+  <p class="note">${r.home ? `Home: ${r.home.lat.toFixed(4)}, ${r.home.lon.toFixed(4)}. ${app.obs ? (distM(app.obs.lat, app.obs.lon, r.home.lat, r.home.lon) <= HOME_RADIUS_M ? 'You are at home, so these horizons apply.' : 'You are away from home, so only the 4° minimum applies.') : ''}` : 'No home set yet. TRACE or SET HOME HERE sets it to where you are now.'} Up to 8 spots, grouped by yard. TRACE: stand in that spot, aim the camera along the tops of the trees and roofs all the way around, and tap MARK as you turn. EDIT shows the blocked height every 10° (0° is north, 90° east). Below 4° always counts as blocked.</p>
 
   <h3>QUIET HOURS</h3>
   <label class="row wrap"><input type="checkbox" id="sQuiet" ${s.quiet.on ? 'checked' : ''}> Hold alerts from <input type="time" id="sQs" value="${esc(s.quiet.start)}"> to <input type="time" id="sQe" value="${esc(s.quiet.end)}"></label>
@@ -377,14 +381,19 @@ export async function renderSet() {
   document.querySelectorAll('[data-hz]').forEach(el => {
     el.onchange = () => {
       const sp = r.horizons[+el.dataset.sp];
+      if (sp.h.length !== HZ_N) sp.h = Array.from({ length: HZ_N }, (_, j) => Math.round(hzRaw(sp.h, j * 10)));
       sp.h[+el.dataset.hz] = Math.min(60, Math.max(0, Math.round(+el.value || 0)));
       el.value = sp.h[+el.dataset.hz];
+      const cv = document.querySelector(`[data-spprev="${el.dataset.sp}"]`);
+      if (cv) drawHz(cv, sp.h);
       setHome();
       syncSoon();
     };
   });
-  document.querySelectorAll('[data-spname]').forEach(el => { el.onchange = () => { r.horizons[+el.dataset.spname].name = el.value.trim().slice(0, 24) || `Spot ${+el.dataset.spname + 1}`; syncSoon(); }; });
-  document.querySelectorAll('[data-spdel]').forEach(el => { el.onclick = () => { if (confirm(`Delete ${r.horizons[+el.dataset.spdel].name}?`)) { r.horizons.splice(+el.dataset.spdel, 1); syncSoon(); renderSet(); } }; });
+  document.querySelectorAll('[data-spyard]').forEach(el => { el.onchange = () => { r.horizons[+el.dataset.spyard].yard = el.value.trim().slice(0, 16); syncSoon(); }; });
+  document.querySelectorAll('[data-spedit]').forEach(el => { el.onclick = () => document.querySelector(`[data-spgrid="${el.dataset.spedit}"]`).classList.toggle('hidden'); });
+  document.querySelectorAll('[data-spprev]').forEach(c => drawHz(c, r.horizons[+c.dataset.spprev].h));(el => { el.onchange = () => { r.horizons[+el.dataset.spname].name = el.value.trim().slice(0, 24) || `Spot ${+el.dataset.spname + 1}`; syncSoon(); }; });
+  document.querySelectorAll('[data-spdel]').forEach(el => { el.onclick = () => { if (confirm(`Delete ${spotLabel(r.horizons[+el.dataset.spdel])}?`)) { r.horizons.splice(+el.dataset.spdel, 1); syncSoon(); renderSet(); } }; });
   document.querySelectorAll('[data-sptrace]').forEach(el => {
     el.onclick = () => openTrace(r.horizons[+el.dataset.sptrace], h => {
       r.horizons[+el.dataset.sptrace].h = h;
@@ -394,7 +403,9 @@ export async function renderSet() {
   });
   b('sSpotAdd') && (b('sSpotAdd').onclick = () => {
     r.horizons = r.horizons || [];
-    r.horizons.push({ name: ['Front yard', 'Back yard', 'Driveway', 'Roof'][r.horizons.length] || `Spot ${r.horizons.length + 1}`, h: [0, 0, 0, 0, 0, 0, 0, 0] });
+    const front = r.horizons.filter(x => x.yard === 'Front').length, back = r.horizons.filter(x => x.yard === 'Back').length;
+    const yard = front <= back ? 'Front' : 'Back';
+    r.horizons.push({ yard, name: `Spot ${(yard === 'Front' ? front : back) + 1}`, h: Array(HZ_N).fill(0) });
     setHome(); syncSoon(); renderSet();
   });
   b('sHome').onclick = () => {
@@ -433,6 +444,32 @@ export async function renderSet() {
         : 'Server has no location for this device yet.';
     }).catch(() => {});
   }
+}
+
+// horizon value at an azimuth without the 4° floor (for editing and previews)
+function hzRaw(h, az) {
+  const n = h.length, x = ((((az % 360) + 360) % 360) / (360 / n)), i = Math.floor(x) % n, f = x - Math.floor(x);
+  return (+h[i] || 0) * (1 - f) + (+h[(i + 1) % n] || 0) * f;
+}
+
+function drawHz(c, h) {
+  const dpr = Math.min(2, devicePixelRatio || 1), w = 120;
+  c.width = w * dpr; c.height = w * dpr; c.style.width = w + 'px'; c.style.height = w + 'px';
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cx = w / 2, R = w / 2 - 10;
+  g.strokeStyle = '#1f7a47';
+  g.beginPath(); g.arc(cx, cx, R, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(cx, cx, R * 60 / 90, 0, Math.PI * 2); g.stroke();
+  g.beginPath();
+  for (let d = 0; d <= 360; d += 5) {
+    const v = hzRaw(h, d), r = R * (90 - v) / 90, a = d * Math.PI / 180;
+    d ? g.lineTo(cx + Math.sin(a) * r, cx - Math.cos(a) * r) : g.moveTo(cx + Math.sin(a) * r, cx - Math.cos(a) * r);
+  }
+  g.arc(cx, cx, R, -Math.PI / 2, Math.PI * 1.5, false);
+  g.fillStyle = 'rgba(70,255,150,0.25)';
+  g.fill('evenodd');
+  g.fillStyle = '#1f7a47'; g.font = '9px Scope, monospace'; g.textAlign = 'center'; g.fillText('N', cx, 8);
 }
 
 // ------------------------------------------------------------------ search
