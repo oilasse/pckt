@@ -136,6 +136,16 @@ export default {
         });
         return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
       }
+      if (p === '/diag') {
+        const out = {};
+        for (const u of ['https://api.airplanes.live/v2/point/30.5/-97.8/10', 'https://api.adsb.lol/v2/point/30.5/-97.8/10', 'https://opendata.adsb.fi/api/v2/lat/30.5/lon/-97.8/dist/10']) {
+          try {
+            const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+            out[new URL(u).hostname] = { status: r.status, body: (await r.text()).slice(0, 160) };
+          } catch (e) { out[new URL(u).hostname] = { error: String(e.message || e) }; }
+        }
+        return json(out, 200, headers);
+      }
       if (p === '/') return new Response('Picket push server', { headers });
       return json({ error: 'not found' }, 404, headers);
     } catch (e) {
