@@ -1,11 +1,11 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191654';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191654';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191654';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191654';
-import { openTrace } from './trace.js?v=202612191654';
-import * as push from './push.js?v=202612191654';
-import { setBasemap } from './scope.js?v=202612191654';
+import { planes, find, feed } from './data.js?v=202612191713';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191713';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191713';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191713';
+import { openTrace } from './trace.js?v=202612191713';
+import * as push from './push.js?v=202612191713';
+import { setBasemap } from './scope.js?v=202612191713';
 
 const $ = id => document.getElementById(id);
 
