@@ -1,5 +1,5 @@
 // Saved settings and the spotting log (localStorage).
-import { DEFAULT_RULES } from './sky.js?v=202612191613';
+import { DEFAULT_RULES } from './sky.js?v=202612191615';
 
 const P = 'pckt:';
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(P + k)); return v ?? d; } catch { return d; } };

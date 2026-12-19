@@ -1,12 +1,12 @@
 // Picket: wiring for the views, polling, location and push.
-import { settings, saveSettings } from './store.js?v=202612191613';
-import { loadDb, poll, onUpdate, planes, feed, posNow } from './data.js?v=202612191613';
-import { app, info } from './app.js?v=202612191613';
-import { initScope, map, viewRadiusNm } from './scope.js?v=202612191613';
-import { openSheet, closeSheet, refresh } from './detail.js?v=202612191613';
-import { initSky, drawSky, initLog, renderLog, syncLog, renderSet, initSearch } from './views.js?v=202612191613';
-import { distM } from './sky.js?v=202612191613';
-import * as push from './push.js?v=202612191613';
+import { settings, saveSettings } from './store.js?v=202612191615';
+import { loadDb, poll, onUpdate, planes, feed, posNow } from './data.js?v=202612191615';
+import { app, info } from './app.js?v=202612191615';
+import { initScope, map, viewRadiusNm } from './scope.js?v=202612191615';
+import { openSheet, closeSheet, refresh } from './detail.js?v=202612191615';
+import { initSky, drawSky, initLog, renderLog, syncLog, renderSet, initSearch } from './views.js?v=202612191615';
+import { distM } from './sky.js?v=202612191615';
+import * as push from './push.js?v=202612191615';
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 6000;
@@ -154,7 +154,7 @@ function openFromUrl(url) {
   history.replaceState(null, '', location.pathname);
   const go = async () => {
     if (!planes.has(hex)) {
-      const { find } = await import('./data.js?v=202612191613');
+      const { find } = await import('./data.js?v=202612191615');
       const r = await find(hex).catch(() => []);
       if (r[0]) planes.set(hex, { ac: r[0], trail: [], firstT: Date.now(), lastLive: Date.now(), live: true });
     }
@@ -164,10 +164,34 @@ function openFromUrl(url) {
   go();
 }
 
+// ------------------------------------------------------------------ self-update
+// Home-screen apps on iOS can keep running an old copy for a long time, so the page asks the
+// server which version is current and reloads itself onto it (same as EET).
+export const APP_VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev';
+export async function checkUpdate(force) {
+  let latest = null;
+  try {
+    const html = await (await fetch('./index.html?check=' + Date.now(), { cache: 'no-store' })).text();
+    latest = (/main\.js\?v=(\d+)/.exec(html) || [])[1] || null;
+  } catch { /* offline */ }
+  if (!latest) { if (force) toast('Could not reach the server to check for updates'); return; }
+  if (latest === APP_VERSION && !force) return;
+  // one automatic try per version so a stale CDN can't loop us
+  if (!force && sessionStorage.getItem('pckt.updTried') === latest) return;
+  sessionStorage.setItem('pckt.updTried', latest);
+  try { for (const k of await caches.keys()) if (k.startsWith('pckt-')) await caches.delete(k); } catch { /* no cache api */ }
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* ignore */ }
+  location.reload();
+}
+app.hooks.checkUpdate = checkUpdate;
+app.version = APP_VERSION;
+
 // ------------------------------------------------------------------ start
 async function start() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'open') openFromUrl(e.data.url); });
   }
   initScope(hex => select(hex));
@@ -179,9 +203,11 @@ async function start() {
   setInterval(tick, POLL_MS);
   setInterval(stat, 1000);
   openFromUrl(location.href);
+  setTimeout(() => checkUpdate(false), 4000);
+  setInterval(() => { if (!document.hidden) checkUpdate(false); }, 30 * 60e3);
   push.sync().catch(() => {});
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { tick(); push.sync().catch(() => {}); }
+    if (document.visibilityState === 'visible') { tick(); push.sync().catch(() => {}); checkUpdate(false); }
   });
 }
 

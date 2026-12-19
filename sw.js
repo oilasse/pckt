@@ -1,21 +1,21 @@
 // Offline shell and push notifications. tools/bump-version.sh updates the ?v= tags.
-const VERSION = '?v=202612191613';
+const VERSION = '?v=202612191615';
 const CACHE = 'pckt-' + VERSION.slice(3);
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/pckt.css?v=202612191613',
-  './js/main.js?v=202612191613',
-  './js/app.js?v=202612191613',
-  './js/config.js?v=202612191613',
-  './js/data.js?v=202612191613',
-  './js/detail.js?v=202612191613',
-  './js/push.js?v=202612191613',
-  './js/scope.js?v=202612191613',
-  './js/sky.js?v=202612191613',
-  './js/store.js?v=202612191613',
-  './js/views.js?v=202612191613',
+  './css/pckt.css?v=202612191615',
+  './js/main.js?v=202612191615',
+  './js/app.js?v=202612191615',
+  './js/config.js?v=202612191615',
+  './js/data.js?v=202612191615',
+  './js/detail.js?v=202612191615',
+  './js/push.js?v=202612191615',
+  './js/scope.js?v=202612191615',
+  './js/sky.js?v=202612191615',
+  './js/store.js?v=202612191615',
+  './js/views.js?v=202612191615',
   './vendor/leaflet/leaflet.js',
   './vendor/leaflet/leaflet.css',
   './vendor/fonts/DejaVuSansMono.woff2',

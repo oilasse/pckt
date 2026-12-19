@@ -1,10 +1,10 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191613';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191613';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191613';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191613';
-import * as push from './push.js?v=202612191613';
-import { setBasemap } from './scope.js?v=202612191613';
+import { planes, find, feed } from './data.js?v=202612191615';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191615';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191615';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191615';
+import * as push from './push.js?v=202612191615';
+import { setBasemap } from './scope.js?v=202612191615';
 
 const $ = id => document.getElementById(id);
 
@@ -221,6 +221,11 @@ export async function renderSet() {
   <label class="row wrap"><input type="url" id="sServer" style="flex:1" value="${esc(s.pushServer || push.serverUrl())}"><button id="sServerSave">SAVE</button></label>
   <p class="note">Feed: ${esc(feed.src || '--')} (${feed.mode === 'proxy' ? 'through the push server' : 'direct'})</p>
 
+  <h3>APP</h3>
+  <p>Version ${esc(app.version || '')}</p>
+  <div class="btns"><button id="sUpdate">CHECK FOR UPDATE</button></div>
+  <p class="note">Picket checks on its own when it opens and every 30 minutes. This fetches the newest copy and reloads now.</p>
+
   <h3>LOG</h3>
   <div class="btns"><button id="sClear">CLEAR LOG</button></div>
 
@@ -252,6 +257,7 @@ export async function renderSet() {
   document.querySelectorAll('[data-opt]').forEach(el => { el.onchange = () => { s[el.dataset.opt] = el.checked; saveSettings(); }; });
   b('sMapboxSave').onclick = () => { s.mapboxToken = b('sMapbox').value.trim(); saveSettings(); setBasemap(); app.hooks.toast(s.mapboxToken ? 'Mapbox on' : 'Back to OpenStreetMap'); };
   b('sServerSave').onclick = () => { s.pushServer = b('sServer').value.trim(); saveSettings(); app.hooks.toast('Saved'); renderSet(); };
+  b('sUpdate').onclick = () => { app.hooks.toast('Checking for updates'); app.hooks.checkUpdate(true); };
   b('sClear').onclick = () => { if (confirm('Clear the whole spotting log on this device?')) { clearLog(); app.hooks.toast('Log cleared'); } };
   b('sSendLoc') && (b('sSendLoc').onclick = async () => {
     if (!app.obs) { app.hooks.toast('No location yet'); return; }
