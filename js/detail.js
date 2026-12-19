@@ -1,8 +1,8 @@
 // The aircraft sheet: photo, identity, route, live numbers, altitude/speed graph.
-import { planes, route, photo } from './data.js?v=202612191612';
-import { app, info, ident, tagHtml, esc } from './app.js?v=202612191612';
-import { addLog } from './store.js?v=202612191612';
-import { compass, MI, fmtAlt } from './sky.js?v=202612191612';
+import { planes, route, photo } from './data.js?v=202612191613';
+import { app, info, ident, tagHtml, esc } from './app.js?v=202612191613';
+import { addLog } from './store.js?v=202612191613';
+import { compass, MI, fmtAlt } from './sky.js?v=202612191613';
 
 const sheet = () => document.getElementById('sheet');
 let shown = null;            // hex the sheet was built for

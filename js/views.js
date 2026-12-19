@@ -1,10 +1,10 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191612';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191612';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191612';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191612';
-import * as push from './push.js?v=202612191612';
-import { setBasemap } from './scope.js?v=202612191612';
+import { planes, find, feed } from './data.js?v=202612191613';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191613';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191613';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191613';
+import * as push from './push.js?v=202612191613';
+import { setBasemap } from './scope.js?v=202612191613';
 
 const $ = id => document.getElementById(id);
 

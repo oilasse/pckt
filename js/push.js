@@ -1,6 +1,6 @@
 // Browser side of push notifications and the server's copy of this device's settings.
-import { PUSH_URL } from './config.js?v=202612191612';
-import { settings, saveSettings } from './store.js?v=202612191612';
+import { PUSH_URL } from './config.js?v=202612191613';
+import { settings, saveSettings } from './store.js?v=202612191613';
 
 export const serverUrl = () => (settings.pushServer || PUSH_URL || '').replace(/\/+$/, '');
 
