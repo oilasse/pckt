@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#020805">
+<title>Picket</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Picket">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/pckt.css?v=202612191500">
+</head>
+<body>
+<header id="top">
+  <div class="brand">PICKET</div>
+  <div id="stat" class="stat">--</div>
+  <button id="btnSearch" class="icon" aria-label="Search">SRCH</button>
+</header>
+
+<main>
+  <section id="v-scope" class="view on">
+    <div id="map"></div>
+    <div id="chips">
+      <button data-mode="all">ALL</button>
+      <button data-mode="notable">NOTABLE</button>
+      <button data-mode="mil">MIL</button>
+      <button id="btnFilt">FILTER</button>
+      <button id="btnMe" aria-label="Center on me">ME</button>
+    </div>
+    <div id="filt" class="panel hidden">
+      <label class="row"><input type="checkbox" id="fGround"> Hide aircraft on the ground</label>
+      <label class="row wrap">Altitude <input type="number" id="fAltMin" inputmode="numeric" step="1000"> to <input type="number" id="fAltMax" inputmode="numeric" step="1000"> ft</label>
+      <label class="row wrap">Type or name <input type="text" id="fType" placeholder="e.g. C17, 747, Osprey" autocapitalize="characters"></label>
+      <div class="row"><button id="fReset">RESET</button><button id="fClose">DONE</button></div>
+    </div>
+  </section>
+
+  <section id="v-sky" class="view">
+    <div class="skywrap"><canvas id="skyc"></canvas></div>
+    <div class="skybar"><span id="skyHead">North up</span><button id="btnCompass">USE COMPASS</button></div>
+    <div id="skyList" class="list"></div>
+  </section>
+
+  <section id="v-log" class="view">
+    <div id="tally" class="tally"></div>
+    <div class="bar"><span>RARE CATCHES</span></div>
+    <div id="rareList" class="list"></div>
+    <div class="bar"><span>LOG</span><button id="btnSync">SYNC</button></div>
+    <div id="logList" class="list"></div>
+  </section>
+
+  <section id="v-set" class="view">
+    <div id="setBody"></div>
+  </section>
+</main>
+
+<div id="search" class="overlay hidden">
+  <div class="searchbar">
+    <input id="q" type="search" placeholder="Callsign, registration, type or hex" autocapitalize="characters" autocomplete="off" spellcheck="false">
+    <button id="qClose">CLOSE</button>
+  </div>
+  <div id="qList" class="list"></div>
+</div>
+
+<div id="sheet" class="sheet hidden"></div>
+
+<nav id="tabs">
+  <button data-v="scope" class="on">SCOPE</button>
+  <button data-v="sky">SKY</button>
+  <button data-v="log">LOG</button>
+  <button data-v="set">SET</button>
+</nav>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/main.js?v=202612191500"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Picket push server. Deployed by .github/workflows/push-server.yml.
+name = "pckt-push"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+ALLOWED_ORIGINS = "https://oilasse.github.io"
+
+# Everything the server keeps (subscriptions, alert log, short flight history) lives in one
+# SQLite-backed Durable Object, which the free plan allows.
+[[durable_objects.bindings]]
+name = "WATCH"
+class_name = "Watch"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Watch"]
