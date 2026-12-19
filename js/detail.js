@@ -1,8 +1,8 @@
 // The aircraft sheet: photo, identity, route, live numbers, altitude/speed graph.
-import { planes, route, photo } from './data.js?v=202612191640';
-import { app, info, ident, tagHtml, esc } from './app.js?v=202612191640';
-import { addLog, settings } from './store.js?v=202612191640';
-import { compass, MI, fmtAlt } from './sky.js?v=202612191640';
+import { planes, route, photo } from './data.js?v=202612191650';
+import { app, info, ident, tagHtml, esc } from './app.js?v=202612191650';
+import { addLog, settings } from './store.js?v=202612191650';
+import { compass, MI, fmtAlt } from './sky.js?v=202612191650';
 
 const sheet = () => document.getElementById('sheet');
 let shown = null;            // hex the sheet was built for
@@ -88,7 +88,7 @@ export function refresh() {
     ['SQK', ac.squawk || '--'],
     ['DIST', lk ? `${(lk.distM / MI).toFixed(1)} mi` : '--'],
     ['LOOK', lk && lk.elev != null ? `${compass(lk.az)} ${Math.round(lk.elev)}°` : '--'],
-    ['SIGHT', lk ? (lk.visible ? 'VISIBLE' : lk.elev != null && lk.elev < 4 ? 'BELOW HORIZON' : 'TOO FAR') : '--'],
+    ['SIGHT', lk ? (lk.visible ? (lk.spots && lk.spots.length ? `FROM ${lk.spots.join(', ').toUpperCase()}` : 'VISIBLE') : lk.blocked ? 'BEHIND TREES' : lk.elev != null && lk.elev < 4 ? 'BELOW HORIZON' : 'TOO FAR') : '--'],
   ];
   f('grid').innerHTML = cells.map(([k, v]) => `<div><small>${k}</small><span>${esc(v)}</span></div>`).join('');
   const fb = sheet().querySelector('[data-a=follow]');

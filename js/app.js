@@ -1,7 +1,7 @@
 // Shared app state and per-aircraft facts used by every view.
-import { settings } from './store.js?v=202612191640';
-import { DB, planes } from './data.js?v=202612191640';
-import { look, sizeOf, reasons, typeName, operator, altFt, FT, soonVisible, watchMatch } from './sky.js?v=202612191640';
+import { settings } from './store.js?v=202612191650';
+import { DB, planes } from './data.js?v=202612191650';
+import { look, sizeOf, reasons, typeName, operator, altFt, FT, soonVisible, watchMatch, spotsFor } from './sky.js?v=202612191650';
 
 export const app = {
   obs: settings.obs,      // {lat, lon, elevM, t}
@@ -12,7 +12,7 @@ export const app = {
   night: false,           // after sunset at the observer (or map center)
   optsV: 0,               // bumped when night mode or settings that change sight checks change
 };
-export const sightOpts = () => ({ night: app.night, horizon: settings.rules.horizon });
+export const sightOpts = () => ({ night: app.night, horizons: spotsFor(settings.rules, app.obs) });
 
 // Facts for one aircraft, recomputed when its report or the observer changes.
 const memo = new WeakMap();

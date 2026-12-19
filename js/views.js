@@ -1,10 +1,11 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191640';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191640';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191640';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt } from './sky.js?v=202612191640';
-import * as push from './push.js?v=202612191640';
-import { setBasemap } from './scope.js?v=202612191640';
+import { planes, find, feed } from './data.js?v=202612191650';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191650';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191650';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M } from './sky.js?v=202612191650';
+import { openTrace } from './trace.js?v=202612191650';
+import * as push from './push.js?v=202612191650';
+import { setBasemap } from './scope.js?v=202612191650';
 
 const $ = id => document.getElementById(id);
 
@@ -67,8 +68,9 @@ export function drawSky() {
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(a) * R, cy - Math.cos(a) * R); g.stroke();
   }
   // horizon mask: shade what trees and buildings block
-  const hz = settings.rules.horizon;
-  if (Array.isArray(hz) && hz.some(v => +v > 4)) {
+  const spots = spotsFor(settings.rules, app.obs);
+  const hz = spots ? [0, 45, 90, 135, 180, 225, 270, 315].map(d => Math.min(...spots.map(sp => horizonAt(sp.h, d)))) : null;
+  if (hz && hz.some(v => +v > 4)) {
     g.beginPath();
     g.arc(cx, cy, R, 0, Math.PI * 2);
     for (let d = 360; d >= 0; d -= 5) {
@@ -293,9 +295,13 @@ export async function renderSet() {
   <p class="note">Military, government and police aircraft are matched by airframe from plane-alert-db and the feed's own military flag, so they don't need to be listed here.</p>
 
   <h3>YOUR HORIZON</h3>
-  <p>How high trees, houses or hills block your view in each direction, in degrees. A hand at arm's length is about 10°.</p>
-  <div class="horizon">${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((d, k) => `<label>${d}<input type="number" inputmode="numeric" min="0" max="60" step="1" data-hz="${k}" value="${(r.horizon || [])[k] || 0}"></label>`).join('')}</div>
-  <p class="note">Planes behind your horizon don't count as visible, and the SKY view shades the blocked part. Below 4° is always treated as blocked.</p>
+  <p>Where you watch from at home, and how high trees and houses block the view from each spot. A plane counts as visible if any spot can see it, and alerts say which spot to go to.</p>
+  ${(r.horizons || []).map((sp, k) => `<div class="spot">
+    <div class="row"><input type="text" data-spname="${k}" value="${esc(sp.name)}" style="flex:1"><button data-sptrace="${k}">TRACE</button><button data-spdel="${k}">X</button></div>
+    <div class="horizon">${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((d, j) => `<label>${d}<input type="number" inputmode="numeric" min="0" max="60" step="1" data-sp="${k}" data-hz="${j}" value="${sp.h[j] || 0}"></label>`).join('')}</div>
+  </div>`).join('')}
+  <div class="btns">${(r.horizons || []).length < 4 ? '<button id="sSpotAdd">ADD SPOT</button>' : ''}<button id="sHome">SET HOME HERE</button></div>
+  <p class="note">${r.home ? `Home: ${r.home.lat.toFixed(4)}, ${r.home.lon.toFixed(4)}. ${app.obs ? (distM(app.obs.lat, app.obs.lon, r.home.lat, r.home.lon) <= HOME_RADIUS_M ? 'You are at home, so these horizons apply.' : 'You are away from home, so only the 4° minimum applies.') : ''}` : 'No home set yet. TRACE or SET HOME HERE sets it to where you are now.'} TRACE: stand in that spot, aim the camera along the tops of the trees and roofs all the way around, and tap MARK at each high point. Degrees in the boxes are how high the view is blocked; below 4° always counts as blocked.</p>
 
   <h3>QUIET HOURS</h3>
   <label class="row wrap"><input type="checkbox" id="sQuiet" ${s.quiet.on ? 'checked' : ''}> Hold alerts from <input type="time" id="sQs" value="${esc(s.quiet.start)}"> to <input type="time" id="sQe" value="${esc(s.quiet.end)}"></label>
@@ -367,15 +373,34 @@ export async function renderSet() {
     catch (e) { app.hooks.toast(e.message); }
   });
   document.querySelectorAll('[data-rule]').forEach(el => { el.onchange = () => { r[el.dataset.rule] = el.checked; syncSoon(); }; });
+  const setHome = () => { if (app.obs && !r.home) r.home = { lat: app.obs.lat, lon: app.obs.lon }; };
   document.querySelectorAll('[data-hz]').forEach(el => {
     el.onchange = () => {
-      const hz = [...(r.horizon || [0, 0, 0, 0, 0, 0, 0, 0])];
-      hz[+el.dataset.hz] = Math.min(60, Math.max(0, Math.round(+el.value || 0)));
-      el.value = hz[+el.dataset.hz];
-      r.horizon = hz;
+      const sp = r.horizons[+el.dataset.sp];
+      sp.h[+el.dataset.hz] = Math.min(60, Math.max(0, Math.round(+el.value || 0)));
+      el.value = sp.h[+el.dataset.hz];
+      setHome();
       syncSoon();
     };
   });
+  document.querySelectorAll('[data-spname]').forEach(el => { el.onchange = () => { r.horizons[+el.dataset.spname].name = el.value.trim().slice(0, 24) || `Spot ${+el.dataset.spname + 1}`; syncSoon(); }; });
+  document.querySelectorAll('[data-spdel]').forEach(el => { el.onclick = () => { if (confirm(`Delete ${r.horizons[+el.dataset.spdel].name}?`)) { r.horizons.splice(+el.dataset.spdel, 1); syncSoon(); renderSet(); } }; });
+  document.querySelectorAll('[data-sptrace]').forEach(el => {
+    el.onclick = () => openTrace(r.horizons[+el.dataset.sptrace], h => {
+      r.horizons[+el.dataset.sptrace].h = h;
+      if (app.obs) r.home = { lat: app.obs.lat, lon: app.obs.lon };
+      syncSoon(); renderSet();
+    });
+  });
+  b('sSpotAdd') && (b('sSpotAdd').onclick = () => {
+    r.horizons = r.horizons || [];
+    r.horizons.push({ name: ['Front yard', 'Back yard', 'Driveway', 'Roof'][r.horizons.length] || `Spot ${r.horizons.length + 1}`, h: [0, 0, 0, 0, 0, 0, 0, 0] });
+    setHome(); syncSoon(); renderSet();
+  });
+  b('sHome').onclick = () => {
+    if (!app.obs) { app.hooks.toast('No location yet'); return; }
+    r.home = { lat: app.obs.lat, lon: app.obs.lon }; syncSoon(); app.hooks.toast('Home set'); renderSet();
+  };
   document.querySelectorAll('[data-sight]').forEach(el => { el.onclick = () => { r.sight = el.dataset.sight; syncSoon(); renderSet(); }; });
   b('sRareSave').onclick = () => {
     r.rareTypes = b('sRare').value.toUpperCase().split(/[\s,]+/).filter(x => /^[A-Z0-9]{1,5}$/.test(x));

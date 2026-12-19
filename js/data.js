@@ -1,6 +1,6 @@
 // Live aircraft: polling, per-aircraft trails, the notable-aircraft database, routes and photos.
-import { norm, distM, NM } from './sky.js?v=202612191640';
-import { serverUrl } from './push.js?v=202612191640';
+import { norm, distM, NM } from './sky.js?v=202612191650';
+import { serverUrl } from './push.js?v=202612191650';
 
 export const planes = new Map();       // hex -> { ac, trail: [{t, lat, lon, alt, gs}], firstT }
 export let DB = {};

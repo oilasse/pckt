@@ -10,7 +10,7 @@
 
 import { generateVapid, sendPush } from './webpush.js';
 import { fetchFeed } from './feed.js';
-import { norm, look, sizeOf, reasons, loitering, pushText, typeName, operator, altFt, distM, FT, MI, NM, DEFAULT_RULES, soonVisible, isNight, watchMatch, compass, fmtAlt } from '../../js/sky.js';
+import { norm, look, sizeOf, reasons, loitering, pushText, typeName, operator, altFt, distM, FT, MI, NM, DEFAULT_RULES, soonVisible, isNight, watchMatch, compass, fmtAlt, spotsFor } from '../../js/sky.js';
 import alertdb from '../../data/alertdb.json';
 
 const SUBJECT = 'https://github.com/oilasse/pckt';
@@ -54,7 +54,10 @@ function cleanRules(r) {
   if (Array.isArray(r.rareTypes)) out.rareTypes = r.rareTypes.map(s => String(s).toUpperCase().trim()).filter(s => /^[A-Z0-9]{1,5}$/.test(s)).slice(0, 300);
   if (['strict', 'normal', 'generous'].includes(r.sight)) out.sight = r.sight;
   if (typeof r.soon === 'boolean') out.soon = r.soon;
-  if (Array.isArray(r.horizon) && r.horizon.length === 8) out.horizon = r.horizon.map(v => Math.min(60, Math.max(0, Math.round(+v || 0))));
+  const h8 = h => (Array.isArray(h) && h.length === 8 ? h : [0, 0, 0, 0, 0, 0, 0, 0]).map(v => Math.min(60, Math.max(0, Math.round(+v || 0))));
+  if (Array.isArray(r.horizons)) out.horizons = r.horizons.slice(0, 4).map((sp, k) => ({ name: String(sp?.name || `Spot ${k + 1}`).slice(0, 24), h: h8(sp?.h) }));
+  if (r.home && Number.isFinite(+r.home.lat) && Number.isFinite(+r.home.lon)) out.home = { lat: +r.home.lat, lon: +r.home.lon };
+  else if (r.home === null) out.home = null;
   if (Array.isArray(r.watch)) {
     out.watch = r.watch.slice(0, 100).map(w => ({
       q: String(w?.q ?? w).toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10),
@@ -251,7 +254,7 @@ export class Watch {
       const f = feeds.get(rec._cell);
       const obs = { lat: rec.lat, lon: rec.lon, elevM: rec.elevM || 0 };
       const rules = { ...DEFAULT_RULES, ...(rec.rules || {}) };
-      const opts = { night: isNight(rec.lat, rec.lon, now), horizon: rules.horizon };
+      const opts = { night: isNight(rec.lat, rec.lon, now), horizons: spotsFor(rules, obs) };
       const quiet = inQuiet(rec, now);
       let seen = null, log = null, dropped = false;
       const getSeen = async () => (seen = seen || (await this.s.get(`seen:${key}`)) || {});

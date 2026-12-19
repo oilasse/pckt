@@ -1,5 +1,5 @@
 // Saved settings and the spotting log (localStorage).
-import { DEFAULT_RULES } from './sky.js?v=202612191640';
+import { DEFAULT_RULES } from './sky.js?v=202612191650';
 
 const P = 'pckt:';
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(P + k)); return v ?? d; } catch { return d; } };
@@ -21,6 +21,14 @@ const DEFAULTS = {
 
 const saved = load('settings', {});
 export const settings = { ...DEFAULTS, ...saved, rules: { ...DEFAULTS.rules, ...(saved.rules || {}) }, filters: { ...DEFAULTS.filters, ...(saved.filters || {}) } };
+// v1 had one horizon; it becomes the first spot, tied to the last known position as home
+if (Array.isArray(settings.rules.horizon)) {
+  if (settings.rules.horizon.some(v => +v > 0) && !(settings.rules.horizons || []).length) {
+    settings.rules.horizons = [{ name: 'Yard', h: settings.rules.horizon }];
+    if (!settings.rules.home && settings.obs) settings.rules.home = { lat: settings.obs.lat, lon: settings.obs.lon };
+  }
+  delete settings.rules.horizon;
+}
 export const saveSettings = () => put('settings', settings);
 
 // log entries: {t, hex, flight, reg, type, name, op, why:[kinds], src:'manual'|'push', mi, elev, az, alt}

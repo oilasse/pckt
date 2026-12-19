@@ -133,8 +133,17 @@ export function horizonAt(horizon, az) {
   return Math.max(MIN_ELEV, v);
 }
 
+// Horizon spots (front yard, back yard...) only apply near home, where they were traced.
+export const HOME_RADIUS_M = 400;
+export function spotsFor(rules, obs) {
+  const h = rules && rules.home;
+  if (!obs || !h || !Array.isArray(rules.horizons) || !rules.horizons.length) return null;
+  return distM(obs.lat, obs.lon, h.lat, h.lon) <= HOME_RADIUS_M ? rules.horizons : null;
+}
+
 // Where to look for an aircraft from an observer {lat, lon, elevM}.
-// opts.night: lit aircraft count as visible about twice as far out. opts.horizon: mask above.
+// opts.night: lit aircraft count as visible about twice as far out.
+// opts.horizons: [{name, h: [8]}]; a plane is visible if any spot can see it (lk.spots names which).
 export function look(obs, ac, sizeM, sight = 'normal', opts = {}) {
   const d = distM(obs.lat, obs.lon, ac.lat, ac.lon);
   const a = altFt(ac);
@@ -146,11 +155,17 @@ export function look(obs, ac, sizeM, sight = 'normal', opts = {}) {
   const slant = Math.hypot(d, h);
   const arcmin = deg(sizeM / slant) * 60;
   const need = (SIGHT[sight] || SIGHT.normal) * (opts.night ? 0.5 : 1);
-  const minElev = horizonAt(opts.horizon, az);
+  let minElev = horizonAt(opts.horizon, az), spots = null;
+  if (Array.isArray(opts.horizons) && opts.horizons.length) {
+    const per = opts.horizons.map(sp => ({ name: sp.name, m: horizonAt(sp.h, az) }));
+    minElev = Math.min(...per.map(x => x.m));
+    spots = per.filter(x => elev >= x.m).map(x => x.name);
+    if (spots.length === per.length) spots = null;          // every spot sees it: no need to say where
+  }
   const big = arcmin >= need;
   const visible = !ac.ground && elev >= minElev && big;
   const blocked = !ac.ground && big && elev >= MIN_ELEV && elev < minElev;
-  return { distM: d, az, elev, slantM: slant, arcmin, visible, blocked, minElev };
+  return { distM: d, az, elev, slantM: slant, arcmin, visible, blocked, minElev, spots: visible ? spots : null };
 }
 
 // Aircraft position s seconds ahead on its current track, speed and climb.
@@ -209,7 +224,7 @@ export const compass = d => DIRS[Math.round((((d % 360) + 360) % 360) / 22.5) % 
 const DIRS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass8 = d => DIRS8[Math.round((((d % 360) + 360) % 360) / 45) % 8];
 
-export const DEFAULT_RULES = { mil: true, gov: true, pol: true, rare: true, odd: true, rareTypes: DEFAULT_RARE, sight: 'normal', soon: true, horizon: [0, 0, 0, 0, 0, 0, 0, 0], watch: [], watchMi: 100 };
+export const DEFAULT_RULES = { mil: true, gov: true, pol: true, rare: true, odd: true, rareTypes: DEFAULT_RARE, sight: 'normal', soon: true, horizons: [], home: null, watch: [], watchMi: 100 };
 
 const EMERG = { '7500': 'Hijack squawk 7500', '7600': 'Radio failure squawk 7600', '7700': 'Emergency squawk 7700' };
 
@@ -259,7 +274,7 @@ export function pushText(ac, dbRow, lk) {
   const name = typeName(ac, dbRow);
   const op = operator(ac, dbRow);
   const title = op ? `${name} · ${op}` : name;
-  const where = `Look ${compass(lk.az)}, ${Math.max(0, Math.round(lk.elev))}° up`;
+  const where = `Look ${compass(lk.az)}, ${Math.max(0, Math.round(lk.elev))}° up${lk.spots && lk.spots.length ? `, from ${lk.spots.join(' or ')}` : ''}`;
   const facts = [`${(lk.distM / MI).toFixed(1)} mi`, fmtAlt(ac)];
   if (ac.track != null) facts.push(`heading ${compass8(ac.track)}`);
   return { title, where, facts: facts.join(' · ') };
