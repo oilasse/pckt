@@ -123,18 +123,85 @@ export const SIGHT = { strict: 6, normal: 4, generous: 2.5 };
 export const MIN_ELEV = 4;                 // degrees above the horizon (trees, buildings)
 
 // Where to look for an aircraft from an observer {lat, lon, elevM}.
-export function look(obs, ac, sizeM, sight = 'normal') {
+// Horizon mask: 8 numbers, degrees blocked (trees, houses) toward N, NE, E, SE, S, SW, W, NW.
+// Interpolated between those directions; never below MIN_ELEV.
+export function horizonAt(horizon, az) {
+  if (!Array.isArray(horizon) || horizon.length !== 8) return MIN_ELEV;
+  const x = ((((az % 360) + 360) % 360) / 45);
+  const i = Math.floor(x) % 8, f = x - Math.floor(x);
+  const v = (+horizon[i] || 0) * (1 - f) + (+horizon[(i + 1) % 8] || 0) * f;
+  return Math.max(MIN_ELEV, v);
+}
+
+// Where to look for an aircraft from an observer {lat, lon, elevM}.
+// opts.night: lit aircraft count as visible about twice as far out. opts.horizon: mask above.
+export function look(obs, ac, sizeM, sight = 'normal', opts = {}) {
   const d = distM(obs.lat, obs.lon, ac.lat, ac.lon);
   const a = altFt(ac);
   const h = a == null ? null : a * FT - (obs.elevM || 0);
   const az = bearing(obs.lat, obs.lon, ac.lat, ac.lon);
-  if (h == null) return { distM: d, az, elev: null, slantM: d, arcmin: 0, visible: false };
+  if (h == null) return { distM: d, az, elev: null, slantM: d, arcmin: 0, visible: false, blocked: false };
   const drop = d * d / (2 * R_EFF);
   const elev = deg(Math.atan2(h - drop, Math.max(d, 1)));
   const slant = Math.hypot(d, h);
   const arcmin = deg(sizeM / slant) * 60;
-  const visible = !ac.ground && elev >= MIN_ELEV && arcmin >= (SIGHT[sight] || SIGHT.normal);
-  return { distM: d, az, elev, slantM: slant, arcmin, visible };
+  const need = (SIGHT[sight] || SIGHT.normal) * (opts.night ? 0.5 : 1);
+  const minElev = horizonAt(opts.horizon, az);
+  const big = arcmin >= need;
+  const visible = !ac.ground && elev >= minElev && big;
+  const blocked = !ac.ground && big && elev >= MIN_ELEV && elev < minElev;
+  return { distM: d, az, elev, slantM: slant, arcmin, visible, blocked, minElev };
+}
+
+// Aircraft position s seconds ahead on its current track, speed and climb.
+export function ahead(ac, s) {
+  if (!ac.gs || ac.track == null || ac.ground) return null;
+  const d = ac.gs * NM / 3600 * s;
+  const th = ac.track * Math.PI / 180;
+  const lat = ac.lat + d * Math.cos(th) / 111320;
+  const lon = ac.lon + d * Math.sin(th) / (111320 * Math.cos(ac.lat * Math.PI / 180));
+  const alt = (ac.altBaro ?? ac.altGeom);
+  const nalt = alt == null ? null : Math.max(0, alt + (ac.vr || 0) * s / 60);
+  return { ...ac, lat, lon, altBaro: nalt, altGeom: ac.altGeom == null ? null : nalt };
+}
+
+// If an aircraft that isn't visible now will be within maxS seconds, when and where.
+export function soonVisible(obs, ac, sizeM, sight, opts, maxS = 180) {
+  for (let s = 20; s <= maxS; s += 20) {
+    const f = ahead(ac, s);
+    if (!f) return null;
+    const lk = look(obs, f, sizeM, sight, opts);
+    if (lk.visible) return { s, lk };
+  }
+  return null;
+}
+
+// Sun elevation in degrees (low-precision solar position, good to a fraction of a degree).
+export function sunElev(lat, lon, t = Date.now()) {
+  const d = t / 86400000 - 10957.5;
+  const g = rad(357.529 + 0.98560028 * d);
+  const q = 280.459 + 0.98564736 * d;
+  const L = rad(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g));
+  const e = rad(23.439 - 0.00000036 * d);
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  const dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) * 15;
+  const ha = rad(gmst + lon) - ra;
+  const p = rad(lat);
+  return deg(Math.asin(Math.sin(p) * Math.sin(dec) + Math.cos(p) * Math.cos(dec) * Math.cos(ha)));
+}
+// Night: from sunset (sun below the horizon) to sunrise.
+export const isNight = (lat, lon, t) => sunElev(lat, lon, t) < -0.833;
+
+// Watchlist entries are hex codes, callsigns, registrations or ICAO types.
+export function watchMatch(ac, list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const keys = [ac.hex.toUpperCase(), ac.flight.toUpperCase(), ac.reg.toUpperCase().replace(/-/g, ''), ac.type.toUpperCase()];
+  for (const w of list) {
+    const q = String(w.q || w).toUpperCase().replace(/[\s-]/g, '');
+    if (q && keys.some(k => k && k.replace(/-/g, '') === q)) return w;
+  }
+  return null;
 }
 
 const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
@@ -142,7 +209,7 @@ export const compass = d => DIRS[Math.round((((d % 360) + 360) % 360) / 22.5) % 
 const DIRS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compass8 = d => DIRS8[Math.round((((d % 360) + 360) % 360) / 45) % 8];
 
-export const DEFAULT_RULES = { mil: true, gov: true, pol: true, rare: true, odd: true, rareTypes: DEFAULT_RARE, sight: 'normal' };
+export const DEFAULT_RULES = { mil: true, gov: true, pol: true, rare: true, odd: true, rareTypes: DEFAULT_RARE, sight: 'normal', soon: true, horizon: [0, 0, 0, 0, 0, 0, 0, 0], watch: [], watchMi: 100 };
 
 const EMERG = { '7500': 'Hijack squawk 7500', '7600': 'Radio failure squawk 7600', '7700': 'Emergency squawk 7700' };
 

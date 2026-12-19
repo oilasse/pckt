@@ -1,8 +1,8 @@
 // The aircraft sheet: photo, identity, route, live numbers, altitude/speed graph.
-import { planes, route, photo } from './data.js?v=202612191629';
-import { app, info, ident, tagHtml, esc } from './app.js?v=202612191629';
-import { addLog } from './store.js?v=202612191629';
-import { compass, MI, fmtAlt } from './sky.js?v=202612191629';
+import { planes, route, photo } from './data.js?v=202612191640';
+import { app, info, ident, tagHtml, esc } from './app.js?v=202612191640';
+import { addLog, settings } from './store.js?v=202612191640';
+import { compass, MI, fmtAlt } from './sky.js?v=202612191640';
 
 const sheet = () => document.getElementById('sheet');
 let shown = null;            // hex the sheet was built for
@@ -21,6 +21,7 @@ export function openSheet(hex) {
     el.querySelector('[data-a=close]').onclick = () => app.hooks.select(null);
     el.querySelector('[data-a=follow]').onclick = () => { app.follow = !app.follow; app.hooks.center?.(hex); refresh(); };
     el.querySelector('[data-a=log]').onclick = () => logSighting(hex);
+    el.querySelector('[data-a=watch]').onclick = () => toggleWatch(hex);
     photo(p.ac).then(r => { if (shown === hex) { extra.photo = r; drawPhoto(); } });
     route(p.ac).then(r => { if (shown === hex) { extra.route = r; drawRoute(); } });
   }
@@ -43,7 +44,7 @@ function skeleton() {
   <div class="grid" data-f="grid"></div>
   <canvas class="graph" data-f="graph"></canvas>
   <div class="sub" data-f="graphnote"></div>
-  <div class="btns"><button data-a="follow">FOLLOW</button><button data-a="log">LOG SIGHTING</button></div>`;
+  <div class="btns"><button data-a="follow">FOLLOW</button><button data-a="log">LOG SIGHTING</button><button data-a="watch">WATCH</button></div>`;
 }
 
 const f = name => sheet().querySelector(`[data-f=${name}]`);
@@ -72,7 +73,10 @@ export function refresh() {
   if (!p) return;
   const ac = p.ac, i = info(p);
   f('cs').textContent = ident(ac);
-  f('tags').innerHTML = tagHtml(i.why);
+  f('tags').innerHTML = tagHtml(i.why, i.watched);
+  const wb = sheet().querySelector('[data-a=watch]');
+  wb.classList.toggle('on', !!i.watched);
+  wb.textContent = i.watched ? 'WATCHING' : 'WATCH';
   f('name').textContent = i.op ? `${i.name} · ${i.op}` : i.name;
   f('sub').textContent = [ac.reg, ac.hex.toUpperCase(), ac.type, ac.year, p.live === false ? 'OUT OF RANGE' : ''].filter(Boolean).join(' · ');
   const lk = i.lk;
@@ -123,6 +127,25 @@ function graph(p) {
   g.fillText(`GS max ${Math.round(maxS)} kt`, w - 4, 10);
   const mins = Math.round((t1 - t0) / 60e3);
   note.textContent = `Last ${mins < 1 ? 'minute' : mins + ' min'} since Picket started tracking it.`;
+}
+
+// Watch this airframe: by registration when it has one, otherwise by hex.
+function toggleWatch(hex) {
+  const p = planes.get(hex);
+  if (!p) return;
+  const ac = p.ac, i = info(p);
+  const list = settings.rules.watch || (settings.rules.watch = []);
+  if (i.watched) {
+    settings.rules.watch = list.filter(w => w !== i.watched);
+    app.hooks.toast(`Stopped watching ${i.watched.label || i.watched.q}`);
+  } else {
+    const q = (ac.reg || ac.hex).toUpperCase().replace(/-/g, '');
+    list.push({ q, label: `${ident(ac)} ${i.name}`.slice(0, 60) });
+    app.hooks.toast(`Watching ${ident(ac)}`);
+  }
+  app.optsV++;
+  app.hooks.rulesChanged();
+  refresh();
 }
 
 function logSighting(hex) {

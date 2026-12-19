@@ -1,10 +1,10 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191629';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191629';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191629';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191629';
-import * as push from './push.js?v=202612191629';
-import { setBasemap } from './scope.js?v=202612191629';
+import { planes, find, feed } from './data.js?v=202612191640';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191640';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191640';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt } from './sky.js?v=202612191640';
+import * as push from './push.js?v=202612191640';
+import { setBasemap } from './scope.js?v=202612191640';
 
 const $ = id => document.getElementById(id);
 
@@ -66,6 +66,20 @@ export function drawSky() {
     g.strokeStyle = '#0f3a22';
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(a) * R, cy - Math.cos(a) * R); g.stroke();
   }
+  // horizon mask: shade what trees and buildings block
+  const hz = settings.rules.horizon;
+  if (Array.isArray(hz) && hz.some(v => +v > 4)) {
+    g.beginPath();
+    g.arc(cx, cy, R, 0, Math.PI * 2);
+    for (let d = 360; d >= 0; d -= 5) {
+      const a = (d - rot) * Math.PI / 180, r = R * (90 - horizonAt(hz, d)) / 90;
+      const x = cx + Math.sin(a) * r, y = cy - Math.cos(a) * r;
+      d === 360 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.closePath();
+    g.fillStyle = 'rgba(70,255,150,0.08)';
+    g.fill('evenodd');
+  }
   g.fillStyle = '#1f7a47'; g.textAlign = 'left';
   g.fillText('30°', cx + 3, cy - R * 60 / 90 + 8); g.fillText('60°', cx + 3, cy - R * 30 / 90 + 8);
 
@@ -76,7 +90,7 @@ export function drawSky() {
     $('skyList').innerHTML = '<div class="empty">The sky view needs your location. Allow location access for Picket.</div>';
     return;
   }
-  const rows = [];
+  const rows = [], soon = [];
   g.textBaseline = 'alphabetic';
   for (const p of planes.values()) {
     if (p.live === false) continue;
@@ -95,11 +109,20 @@ export function drawSky() {
     skyPts.push([p.ac.hex, x, y]);
     if (i.lk.visible) rows.push([p, i]);
   }
+  for (const p of planes.values()) {
+    if (p.live === false) continue;
+    const i = info(p);
+    if (i.soon) soon.push([p, i]);
+  }
+  soon.sort((a, b) => a[1].soon.s - b[1].soon.s);
   rows.sort((a, b) => b[1].lk.elev - a[1].lk.elev);
-  const html = rows.map(([p, i]) => `<div class="it" data-hex="${p.ac.hex}"><div class="a"><div class="t1">${esc(ident(p.ac))} ${tagHtml(i.why)}</div><div class="t2">${esc(i.name)}${i.op ? ' · ' + esc(i.op) : ''}</div></div>
+  const soonHtml = soon.map(([p, i]) => `<div class="it" data-hex="${p.ac.hex}"><div class="a"><div class="t1">${esc(ident(p.ac))} ${tagHtml(i.why, i.watched)}</div><div class="t2">${esc(i.name)}${i.op ? ' · ' + esc(i.op) : ''}</div></div>
+    <div class="r">in ~${Math.max(1, Math.round(i.soon.s / 60))} min<br>${compass(i.soon.lk.az)} ${Math.round(i.soon.lk.elev)}°</div></div>`).join('');
+  const html = rows.map(([p, i]) => `<div class="it" data-hex="${p.ac.hex}"><div class="a"><div class="t1">${esc(ident(p.ac))} ${tagHtml(i.why, i.watched)}</div><div class="t2">${esc(i.name)}${i.op ? ' · ' + esc(i.op) : ''}</div></div>
     <div class="r">${compass(i.lk.az)} ${Math.round(i.lk.elev)}°<br>${(i.lk.distM / MI).toFixed(1)} mi</div></div>`).join('');
   const list = $('skyList');
-  const out = html || '<div class="empty">Nothing close enough to see right now. Dim dots are above the horizon but too far away.</div>';
+  const out = (soonHtml ? `<div class="bar"><span>COMING INTO VIEW</span></div>${soonHtml}<div class="bar"><span>VISIBLE NOW</span></div>` : '')
+    + (html || '<div class="empty">Nothing close enough to see right now. Dim dots are above the horizon but too far away or behind your horizon.</div>');
   if (list._last !== out) {
     list.innerHTML = out;
     list._last = out;
@@ -150,9 +173,88 @@ export function renderLog() {
   });
 }
 
+// ------------------------------------------------------------------ WATCH
+const watchState = new Map();   // q -> { t, ac: [...] }
+
+export function initWatch() {
+  const add = () => {
+    const raw = $('wQ').value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (!raw) return;
+    const q = raw.replace(/-/g, '');
+    const list = settings.rules.watch || (settings.rules.watch = []);
+    if (list.some(w => w.q === q)) { app.hooks.toast('Already on the list'); return; }
+    list.push({ q, label: raw });
+    $('wQ').value = '';
+    syncSoon();
+    renderWatch(true);
+  };
+  $('wAdd').onclick = add;
+  $('wQ').onkeydown = e => { if (e.key === 'Enter') add(); };
+  $('wMi').onchange = () => {
+    settings.rules.watchMi = Math.min(300, Math.max(5, Math.round(+$('wMi').value || 100)));
+    $('wMi').value = settings.rules.watchMi;
+    syncSoon();
+  };
+  $('wRefresh').onclick = () => renderWatch(true);
+  setInterval(() => { if (app.view === 'watch') renderWatch(false); }, 60e3);
+}
+
+export async function renderWatch(force) {
+  const list = settings.rules.watch || [];
+  $('wMi').value = settings.rules.watchMi || 100;
+  const draw = () => {
+    $('wList').innerHTML = list.map(w => {
+      const st = watchState.get(w.q);
+      let status = 'Checking...', r = '';
+      if (st && st.ac) {
+        if (!st.ac.length) status = 'Not flying (not on the feed)';
+        else {
+          const ac = st.ac.map(a => ({ a, d: app.obs ? distM(app.obs.lat, app.obs.lon, a.lat, a.lon) : null })).sort((x, y) => (x.d ?? 0) - (y.d ?? 0))[0];
+          status = `Flying${st.ac.length > 1 ? ` (${st.ac.length} matches)` : ''}: ${esc(ident(ac.a))} · ${fmtAlt(ac.a)}`;
+          if (ac.d != null) r = `${Math.round(ac.d / MI)} mi<br>${compass(bearingTo(ac.a))}`;
+          st.near = ac.a;
+        }
+      } else if (st && st.err) status = 'Could not check';
+      return `<div class="it" data-q="${esc(w.q)}"><div class="a"><div class="t1">${esc(w.label || w.q)}</div><div class="t2">${esc(w.q)} · ${status}</div></div><div class="r">${r}</div><button class="x" data-del="${esc(w.q)}">X</button></div>`;
+    }).join('') || '<div class="empty">Nothing on the watchlist. Add a registration, callsign, hex code or type above, or tap WATCH on any aircraft.</div>';
+    $('wList').querySelectorAll('[data-del]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        settings.rules.watch = (settings.rules.watch || []).filter(w => w.q !== b.dataset.del);
+        syncSoon();
+        renderWatch(false);
+      };
+    });
+    $('wList').querySelectorAll('.it[data-q]').forEach(el => {
+      el.onclick = () => {
+        const st = watchState.get(el.dataset.q);
+        const ac = st && st.near;
+        if (!ac) return;
+        if (!planes.has(ac.hex)) planes.set(ac.hex, { ac, trail: [], firstT: Date.now(), lastLive: Date.now(), live: true });
+        app.hooks.select(ac.hex, true);
+      };
+    });
+  };
+  draw();
+  for (const w of list) {
+    const st = watchState.get(w.q);
+    if (!force && st && Date.now() - st.t < 60e3) continue;
+    try { watchState.set(w.q, { t: Date.now(), ac: await find(w.q) }); }
+    catch { watchState.set(w.q, { t: Date.now(), err: true }); }
+    draw();
+  }
+}
+
+function bearingTo(ac) {
+  if (!app.obs) return 0;
+  const p1 = app.obs.lat * Math.PI / 180, p2 = ac.lat * Math.PI / 180, dl = (ac.lon - app.obs.lon) * Math.PI / 180;
+  return (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
+}
+
 // ------------------------------------------------------------------ SET
 let syncTimer;
-function syncSoon() {
+export function syncSoon() {
+  app.optsV++;
   saveSettings();
   clearTimeout(syncTimer);
   if (settings.key) syncTimer = setTimeout(() => push.sync().catch(e => app.hooks.toast(`Server: ${e.message}`)), 800);
@@ -186,7 +288,14 @@ export async function renderSet() {
   <p>Rare types (ICAO codes)</p>
   <textarea id="sRare" autocapitalize="characters" spellcheck="false">${esc((r.rareTypes || DEFAULT_RARE).join(' '))}</textarea>
   <div class="btns"><button id="sRareSave">SAVE TYPES</button><button id="sRareReset">RESET</button></div>
+  <label class="row"><input type="checkbox" data-rule="soon" ${r.soon !== false ? 'checked' : ''}> Heads-up about 3 minutes before a notable plane comes into view, then the normal alert once it's up</label>
+  <p class="note">After sunset, lit aircraft count as visible about twice as far out, and Picket turns dim red to keep your night vision.</p>
   <p class="note">Military, government and police aircraft are matched by airframe from plane-alert-db and the feed's own military flag, so they don't need to be listed here.</p>
+
+  <h3>YOUR HORIZON</h3>
+  <p>How high trees, houses or hills block your view in each direction, in degrees. A hand at arm's length is about 10°.</p>
+  <div class="horizon">${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((d, k) => `<label>${d}<input type="number" inputmode="numeric" min="0" max="60" step="1" data-hz="${k}" value="${(r.horizon || [])[k] || 0}"></label>`).join('')}</div>
+  <p class="note">Planes behind your horizon don't count as visible, and the SKY view shades the blocked part. Below 4° is always treated as blocked.</p>
 
   <h3>QUIET HOURS</h3>
   <label class="row wrap"><input type="checkbox" id="sQuiet" ${s.quiet.on ? 'checked' : ''}> Hold alerts from <input type="time" id="sQs" value="${esc(s.quiet.start)}"> to <input type="time" id="sQe" value="${esc(s.quiet.end)}"></label>
@@ -258,6 +367,15 @@ export async function renderSet() {
     catch (e) { app.hooks.toast(e.message); }
   });
   document.querySelectorAll('[data-rule]').forEach(el => { el.onchange = () => { r[el.dataset.rule] = el.checked; syncSoon(); }; });
+  document.querySelectorAll('[data-hz]').forEach(el => {
+    el.onchange = () => {
+      const hz = [...(r.horizon || [0, 0, 0, 0, 0, 0, 0, 0])];
+      hz[+el.dataset.hz] = Math.min(60, Math.max(0, Math.round(+el.value || 0)));
+      el.value = hz[+el.dataset.hz];
+      r.horizon = hz;
+      syncSoon();
+    };
+  });
   document.querySelectorAll('[data-sight]').forEach(el => { el.onclick = () => { r.sight = el.dataset.sight; syncSoon(); renderSet(); }; });
   b('sRareSave').onclick = () => {
     r.rareTypes = b('sRare').value.toUpperCase().split(/[\s,]+/).filter(x => /^[A-Z0-9]{1,5}$/.test(x));

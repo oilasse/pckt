@@ -1,9 +1,9 @@
 // The radar scope: Leaflet map with a canvas on top for the sweep, range rings and targets.
-import { settings, saveSettings } from './store.js?v=202612191629';
-import { DEFAULT_CENTER, MAPBOX_TOKEN } from './config.js?v=202612191629';
-import { planes, posNow, feed } from './data.js?v=202612191629';
-import { app, info, passes, ident } from './app.js?v=202612191629';
-import { NM, distM } from './sky.js?v=202612191629';
+import { settings, saveSettings } from './store.js?v=202612191640';
+import { DEFAULT_CENTER, MAPBOX_TOKEN } from './config.js?v=202612191640';
+import { planes, posNow, feed } from './data.js?v=202612191640';
+import { app, info, passes, ident } from './app.js?v=202612191640';
+import { NM, distM } from './sky.js?v=202612191640';
 
 export let map;
 let cv, ctx, W = 0, H = 0, dpr = 1;
@@ -180,7 +180,7 @@ function frame() {
   for (const [p, pt] of draw) {
     const ac = p.ac, i = info(p);
     const isSel = ac.hex === sel;
-    let col = i.urgent ? C.red : i.notable ? C.cy : C.fg;
+    let col = i.urgent ? C.red : i.watched ? C.amb : i.notable ? C.cy : C.fg;
     if (isSel) col = C.sel;
     // afterglow from the sweep
     let glow = 1;
@@ -222,7 +222,7 @@ function frame() {
     }
 
     // data block
-    if (isSel || (settings.labels && (labelsAll || i.notable))) {
+    if (isSel || (settings.labels && (labelsAll || i.notable || i.watched))) {
       const alt = ac.ground ? 'GND' : (ac.altBaro ?? ac.altGeom) == null ? '---' : String(Math.round((ac.altBaro ?? ac.altGeom) / 100)).padStart(3, '0');
       const vr = ac.vr > 300 ? '↑' : ac.vr < -300 ? '↓' : ' ';
       const l1 = ident(ac);

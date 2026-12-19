@@ -1,12 +1,12 @@
 // Picket: wiring for the views, polling, location and push.
-import { settings, saveSettings } from './store.js?v=202612191629';
-import { loadDb, poll, onUpdate, planes, feed, posNow } from './data.js?v=202612191629';
-import { app, info } from './app.js?v=202612191629';
-import { initScope, map, viewRadiusNm } from './scope.js?v=202612191629';
-import { openSheet, closeSheet, refresh } from './detail.js?v=202612191629';
-import { initSky, drawSky, initLog, renderLog, syncLog, renderSet, initSearch } from './views.js?v=202612191629';
-import { distM } from './sky.js?v=202612191629';
-import * as push from './push.js?v=202612191629';
+import { settings, saveSettings } from './store.js?v=202612191640';
+import { loadDb, poll, onUpdate, planes, feed, posNow } from './data.js?v=202612191640';
+import { app, info } from './app.js?v=202612191640';
+import { initScope, map, viewRadiusNm } from './scope.js?v=202612191640';
+import { openSheet, closeSheet, refresh } from './detail.js?v=202612191640';
+import { initSky, drawSky, initLog, renderLog, syncLog, renderSet, initSearch, initWatch, renderWatch, syncSoon } from './views.js?v=202612191640';
+import { distM, isNight } from './sky.js?v=202612191640';
+import * as push from './push.js?v=202612191640';
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 6000;
@@ -39,18 +39,19 @@ function centerOn(hex) {
   if (p) map.panTo(posNow(p.ac));
 }
 
-app.hooks = { select, toast, show: v => show(v), center: centerOn };
+app.hooks = { select, toast, show: v => show(v), center: centerOn, rulesChanged: () => syncSoon() };
 
 // ------------------------------------------------------------------ views
 function show(v) {
   app.view = v;
   document.querySelectorAll('.view').forEach(el => el.classList.toggle('on', el.id === `v-${v}`));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  if ((v === 'log' || v === 'set') && app.sel) select(null);
+  if ((v === 'log' || v === 'set' || v === 'watch') && app.sel) select(null);
   if (v === 'scope') setTimeout(() => map.invalidateSize(), 0);
   if (v === 'sky') drawSky();
   if (v === 'log') { renderLog(); syncLog(false); }
   if (v === 'set') renderSet();
+  if (v === 'watch') renderWatch(false);
 }
 
 document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => show(b.dataset.v); });
@@ -154,7 +155,7 @@ function openFromUrl(url) {
   history.replaceState(null, '', location.pathname);
   const go = async () => {
     if (!planes.has(hex)) {
-      const { find } = await import('./data.js?v=202612191629');
+      const { find } = await import('./data.js?v=202612191640');
       const r = await find(hex).catch(() => []);
       if (r[0]) planes.set(hex, { ac: r[0], trail: [], firstT: Date.now(), lastLive: Date.now(), live: true });
     }
@@ -186,6 +187,16 @@ export async function checkUpdate(force) {
 app.hooks.checkUpdate = checkUpdate;
 app.version = APP_VERSION;
 
+// ------------------------------------------------------------------ night mode
+// Automatic at sunset: red display, and lit aircraft count as visible farther out.
+function nightCheck() {
+  const c = app.obs || (map ? { lat: map.getCenter().lat, lon: map.getCenter().lng } : null);
+  if (!c) return;
+  const n = isNight(c.lat, c.lon);
+  document.documentElement.classList.toggle('night', n);
+  if (n !== app.night) { app.night = n; app.optsV++; }
+}
+
 // ------------------------------------------------------------------ start
 async function start() {
   if ('serviceWorker' in navigator) {
@@ -195,7 +206,9 @@ async function start() {
     navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'open') openFromUrl(e.data.url); });
   }
   initScope(hex => select(hex));
-  initSky(); initLog(); initSearch();
+  initSky(); initLog(); initSearch(); initWatch();
+  nightCheck();
+  setInterval(nightCheck, 60e3);
   chips();
   await loadDb();
   startLocation();

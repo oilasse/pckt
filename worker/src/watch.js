@@ -10,7 +10,7 @@
 
 import { generateVapid, sendPush } from './webpush.js';
 import { fetchFeed } from './feed.js';
-import { norm, look, sizeOf, reasons, loitering, pushText, typeName, operator, altFt, distM, FT, MI, NM, DEFAULT_RULES } from '../../js/sky.js';
+import { norm, look, sizeOf, reasons, loitering, pushText, typeName, operator, altFt, distM, FT, MI, NM, DEFAULT_RULES, soonVisible, isNight, watchMatch, compass, fmtAlt } from '../../js/sky.js';
 import alertdb from '../../data/alertdb.json';
 
 const SUBJECT = 'https://github.com/oilasse/pckt';
@@ -53,6 +53,15 @@ function cleanRules(r) {
   for (const k of ['mil', 'gov', 'pol', 'rare', 'odd']) if (typeof r[k] === 'boolean') out[k] = r[k];
   if (Array.isArray(r.rareTypes)) out.rareTypes = r.rareTypes.map(s => String(s).toUpperCase().trim()).filter(s => /^[A-Z0-9]{1,5}$/.test(s)).slice(0, 300);
   if (['strict', 'normal', 'generous'].includes(r.sight)) out.sight = r.sight;
+  if (typeof r.soon === 'boolean') out.soon = r.soon;
+  if (Array.isArray(r.horizon) && r.horizon.length === 8) out.horizon = r.horizon.map(v => Math.min(60, Math.max(0, Math.round(+v || 0))));
+  if (Array.isArray(r.watch)) {
+    out.watch = r.watch.slice(0, 100).map(w => ({
+      q: String(w?.q ?? w).toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10),
+      label: String(w?.label || '').slice(0, 60),
+    })).filter(w => w.q);
+  }
+  if (Number.isFinite(+r.watchMi)) out.watchMi = Math.min(300, Math.max(5, Math.round(+r.watchMi)));
   return out;
 }
 
@@ -205,11 +214,13 @@ export class Watch {
     const feeds = new Map();
     for (const [, r] of recs) {
       const cell = `${(Math.round(r.lat * 20) / 20).toFixed(2)},${(Math.round(r.lon * 20) / 20).toFixed(2)}`;
-      if (!feeds.has(cell)) feeds.set(cell, { lat: r.lat, lon: r.lon, ac: null });
+      if (!feeds.has(cell)) feeds.set(cell, { lat: r.lat, lon: r.lon, ac: null, nm: RADIUS_NM });
+      const rr = r.rules || DEFAULT_RULES;
+      if (rr.watch?.length) feeds.get(cell).nm = Math.max(feeds.get(cell).nm, (rr.watchMi || 100) * MI / NM + 2);
       r._cell = cell;
     }
     for (const f of feeds.values()) {
-      try { f.ac = (await fetchFeed(this.env, f.lat, f.lon, RADIUS_NM)).map(a => norm(a, now)).filter(Boolean); }
+      try { f.ac = (await fetchFeed(this.env, f.lat, f.lon, f.nm)).map(a => norm(a, now)).filter(Boolean); }
       catch (e) { console.log('feed failed', e.message); this.feedErr = e.message; f.ac = []; }
     }
 
@@ -239,49 +250,93 @@ export class Watch {
     for (const [key, rec] of recs) {
       const f = feeds.get(rec._cell);
       const obs = { lat: rec.lat, lon: rec.lon, elevM: rec.elevM || 0 };
-      const rules = rec.rules || DEFAULT_RULES;
+      const rules = { ...DEFAULT_RULES, ...(rec.rules || {}) };
+      const opts = { night: isNight(rec.lat, rec.lon, now), horizon: rules.horizon };
       const quiet = inQuiet(rec, now);
       let seen = null, log = null, dropped = false;
-      for (const ac of f.ac) {
-        if (ac.seen > 60) continue;
-        const row = DB[ac.hex];
-        const lk = look(obs, ac, sizeOf(ac, row), rules.sight);
-        if (!lk.visible) continue;
-        const a = altFt(ac);
-        const why = reasons(ac, row, rules, { aglFt: a == null ? null : a - obs.elevM / FT, loiter: loitering(hist[ac.hex]) });
-        if (!why.length) continue;
-        const urgent = why.some(w => w.urgent);
-        if (quiet && !urgent) continue;
-        seen = seen || (await this.s.get(`seen:${key}`)) || {};
-        const kinds = [...new Set(why.map(w => w.text))].sort().join('|');
-        const prev = seen[ac.hex];
-        const had = prev ? prev.kinds.split('|') : [];
-        const fresh = !prev || now - prev.t > REALERT_MS || why.some(w => w.urgent && !had.includes(w.text));
-        if (!fresh) continue;
-        const pt = pushText(ac, row, lk);
-        const tag = why.map(w => w.text).filter((v, i, a) => a.indexOf(v) === i).join(', ');
-        const ident = [ac.flight, ac.reg].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' / ');
-        const payload = {
-          title: pt.title,
-          body: `${tag}${ident ? ` · ${ident}` : ''}\n${pt.where}\n${pt.facts}`,
-          tag: `pckt-${ac.hex}`,
-          url: `./#hex=${ac.hex}`,
-        };
+      const getSeen = async () => (seen = seen || (await this.s.get(`seen:${key}`)) || {});
+      const send = async (ac, row, payload, entry) => {
         const status = await sendPush(rec.subscription, payload, vapid, SUBJECT, { ttl: 300 });
-        if (status === 404 || status === 410) { await this.drop(key, rec); dropped = true; break; }
-        seen[ac.hex] = { t: now, kinds };
+        if (status === 404 || status === 410) { await this.drop(key, rec); dropped = true; return false; }
         log = log || (await this.s.get(`log:${key}`)) || [];
         log.unshift({
           t: now, hex: ac.hex, flight: ac.flight, reg: ac.reg, type: ac.type || row?.[2] || '',
-          name: typeName(ac, row), op: operator(ac, row), why: why.map(w => w.k), text: tag,
-          az: Math.round(lk.az), elev: Math.round(lk.elev), mi: +(lk.distM / MI).toFixed(1), alt: altFt(ac),
-          lat: rec.lat, lon: rec.lon, src: 'push',
+          name: typeName(ac, row), op: operator(ac, row), lat: rec.lat, lon: rec.lon, src: 'push', ...entry,
         });
         if (log.length > LOG_MAX) log.length = LOG_MAX;
+        return true;
+      };
+
+      for (const ac of f.ac) {
+        if (dropped) break;
+        if (ac.seen > 60) continue;
+        const row = DB[ac.hex];
+        const size = sizeOf(ac, row);
+        const lk = look(obs, ac, size, rules.sight, opts);
+        const ident = [ac.flight, ac.reg].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' / ');
+
+        // watchlist: within the chosen range, wherever it is in the sky
+        const w = watchMatch(ac, rules.watch);
+        if (w && !quiet && lk.distM <= rules.watchMi * MI) {
+          const sn = await getSeen();
+          const prev = sn[ac.hex] || {};
+          if (!prev.wt || now - prev.wt > REALERT_MS) {
+            const pt = pushText(ac, row, lk);
+            const where = lk.visible ? pt.where : `${(lk.distM / MI).toFixed(0)} mi ${compass(lk.az)}, not visible from you yet`;
+            const ok = await send(ac, row, {
+              title: `Watched: ${pt.title}`,
+              body: `${w.label || w.q}${ident ? ` · ${ident}` : ''}\n${where}\n${fmtAlt(ac)}${ac.track != null ? ` · heading ${compass(ac.track)}` : ''}`,
+              tag: `pckt-${ac.hex}`, url: `./#hex=${ac.hex}`,
+            }, { why: ['WATCH'], text: `Watchlist: ${w.label || w.q}`, az: Math.round(lk.az), elev: lk.elev == null ? null : Math.round(lk.elev), mi: +(lk.distM / MI).toFixed(1), alt: altFt(ac) });
+            if (!ok) break;
+            sn[ac.hex] = { ...prev, wt: now };
+          }
+        }
+
+        if (lk.distM > RADIUS_NM * NM) continue;
+        const a = altFt(ac);
+        const why = reasons(ac, row, rules, { aglFt: a == null ? null : a - obs.elevM / FT, loiter: loitering(hist[ac.hex]) });
+        if (!why.length) continue;
+        const urgent = why.some(w2 => w2.urgent);
+        if (quiet && !urgent) continue;
+        const tag = why.map(w2 => w2.text).filter((v, i, arr) => arr.indexOf(v) === i).join(', ');
+
+        if (lk.visible) {
+          const sn = await getSeen();
+          const prev = sn[ac.hex] || {};
+          const kinds = [...new Set(why.map(w2 => w2.text))].sort().join('|');
+          const had = (prev.kinds || '').split('|');
+          const fresh = !prev.t || now - prev.t > REALERT_MS || why.some(w2 => w2.urgent && !had.includes(w2.text));
+          if (!fresh) continue;
+          const pt = pushText(ac, row, lk);
+          const ok = await send(ac, row, {
+            title: pt.title,
+            body: `${tag}${ident ? ` · ${ident}` : ''}\n${pt.where}\n${pt.facts}`,
+            tag: `pckt-${ac.hex}`, url: `./#hex=${ac.hex}`,
+          }, { why: why.map(w2 => w2.k), text: tag, az: Math.round(lk.az), elev: Math.round(lk.elev), mi: +(lk.distM / MI).toFixed(1), alt: a });
+          if (!ok) break;
+          sn[ac.hex] = { ...prev, t: now, kinds };
+        } else if (rules.soon && !ac.ground) {
+          // countdown: will it come into view within about 3 minutes?
+          const soon = soonVisible(obs, ac, size, rules.sight, opts, 180);
+          if (!soon) continue;
+          const sn = await getSeen();
+          const prev = sn[ac.hex] || {};
+          if ((prev.st && now - prev.st < REALERT_MS) || (prev.t && now - prev.t < REALERT_MS)) continue;
+          const pt = pushText(ac, row, soon.lk);
+          const mins = Math.max(1, Math.round(soon.s / 60));
+          const ok = await send(ac, row, {
+            title: `Soon: ${pt.title}`,
+            body: `${tag}${ident ? ` · ${ident}` : ''}\nVisible in about ${mins} min. ${pt.where}\n${pt.facts}`,
+            tag: `pckt-${ac.hex}`, url: `./#hex=${ac.hex}`,
+          }, { why: why.map(w2 => w2.k), text: `${tag} (heads-up, ~${mins} min)`, az: Math.round(soon.lk.az), elev: Math.round(soon.lk.elev), mi: +(soon.lk.distM / MI).toFixed(1), alt: a, soon: true });
+          if (!ok) break;
+          sn[ac.hex] = { ...prev, st: now };
+        }
       }
       if (dropped) continue;
       if (seen) {
-        for (const h of Object.keys(seen)) if (now - seen[h].t > 24 * 3600e3) delete seen[h];
+        for (const h of Object.keys(seen)) if (now - Math.max(seen[h].t || 0, seen[h].st || 0, seen[h].wt || 0) > 24 * 3600e3) delete seen[h];
         await this.s.put(`seen:${key}`, seen);
       }
       if (log) await this.s.put(`log:${key}`, log);

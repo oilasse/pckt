@@ -1,7 +1,7 @@
 // Shared app state and per-aircraft facts used by every view.
-import { settings } from './store.js?v=202612191629';
-import { DB, planes } from './data.js?v=202612191629';
-import { look, sizeOf, reasons, typeName, operator, altFt, FT } from './sky.js?v=202612191629';
+import { settings } from './store.js?v=202612191640';
+import { DB, planes } from './data.js?v=202612191640';
+import { look, sizeOf, reasons, typeName, operator, altFt, FT, soonVisible, watchMatch } from './sky.js?v=202612191640';
 
 export const app = {
   obs: settings.obs,      // {lat, lon, elevM, t}
@@ -9,7 +9,10 @@ export const app = {
   follow: false,
   view: 'scope',
   hooks: {},              // filled in by main.js: select(hex), toast(msg), show(view)
+  night: false,           // after sunset at the observer (or map center)
+  optsV: 0,               // bumped when night mode or settings that change sight checks change
 };
+export const sightOpts = () => ({ night: app.night, horizon: settings.rules.horizon });
 
 // Facts for one aircraft, recomputed when its report or the observer changes.
 const memo = new WeakMap();
@@ -17,14 +20,17 @@ export function info(p) {
   const ac = p.ac;
   const o = app.obs;
   const m = memo.get(ac);
-  if (m && m.obsT === (o ? o.t : 0)) return m;
+  if (m && m.obsT === (o ? o.t : 0) && m.v === app.optsV) return m;
   const row = DB[ac.hex];
-  const lk = o ? look(o, ac, sizeOf(ac, row), settings.rules.sight) : null;
+  const size = sizeOf(ac, row);
+  const lk = o ? look(o, ac, size, settings.rules.sight, sightOpts()) : null;
   const a = altFt(ac);
   const aglFt = o && a != null && lk && lk.distM < 30 * 1852 ? a - (o.elevM || 0) / FT : null;
   const why = reasons(ac, row, settings.rules, { aglFt });
+  const watched = watchMatch(ac, settings.rules.watch);
+  const soon = o && why.length && lk && !lk.visible && lk.distM < 45 * 1852 ? soonVisible(o, ac, size, settings.rules.sight, sightOpts(), 180) : null;
   const out = {
-    row, lk, why,
+    row, lk, why, watched, soon, v: app.optsV,
     notable: why.length > 0,
     urgent: why.some(w => w.urgent),
     name: typeName(ac, row),
@@ -63,9 +69,9 @@ export function visibleList() {
   return out;
 }
 
-export const tagHtml = why => {
+export const tagHtml = (why, watched) => {
   const seen = new Set();
-  return why.filter(w => !seen.has(w.text) && seen.add(w.text))
+  return (watched ? '<span class="tag WATCH">WATCHED</span>' : '') + why.filter(w => !seen.has(w.text) && seen.add(w.text))
     .map(w => `<span class="tag ${w.urgent ? 'EMRG' : w.k}">${esc(w.text.toUpperCase())}</span>`).join('');
 };
 

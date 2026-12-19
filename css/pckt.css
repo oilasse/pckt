@@ -34,7 +34,7 @@ button.icon { padding: 4px 8px; font-size: 11px; }
 main { position: fixed; inset: 0; }
 .view { position: absolute; inset: 0; display: none; }
 .view.on { display: block; }
-#v-sky, #v-log, #v-set { overflow-y: auto; padding: calc(var(--top) + 46px) 12px calc(var(--bot) + 64px); }
+#v-sky, #v-log, #v-set, #v-watch { overflow-y: auto; padding: calc(var(--top) + 46px) 12px calc(var(--bot) + 64px); }
 
 #map { position: absolute; inset: 0; background: var(--bg); }
 .leaflet-container { background: var(--bg); font: inherit; }
@@ -80,7 +80,7 @@ main { position: fixed; inset: 0; }
 
 .tag { display: inline-block; font-size: 10px; padding: 1px 5px; margin: 0 4px 2px 0; border: 1px solid currentColor; letter-spacing: .08em; }
 .tag.MIL, .tag.GOV, .tag.POL, .tag.RARE { color: var(--cy); }
-.tag.ODD { color: var(--amb); }
+.tag.ODD, .tag.WATCH { color: var(--amb); }
 .tag.EMRG { color: var(--red); }
 
 .list .it { display: flex; gap: 10px; align-items: baseline; padding: 8px 2px; border-bottom: 1px solid var(--line); }
@@ -116,3 +116,10 @@ main { position: fixed; inset: 0; }
 .seg button { border-radius: 0; margin-left: -1px; }
 
 .toast { position: fixed; z-index: 1300; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 70px); background: var(--bg2); border: 1px solid var(--fg); color: var(--hi); padding: 8px 12px; max-width: 90vw; }
+
+/* night: everything in dim red to keep night vision */
+html.night { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(.62); }
+.horizon { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0; }
+.horizon label { display: flex; flex-direction: column; font-size: 11px; color: var(--dim); }
+.horizon input { width: 100%; }
+.it .x { color: var(--dim); border-color: var(--line); padding: 2px 8px; }

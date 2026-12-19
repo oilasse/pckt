@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Picket">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/pckt.css?v=202612191629">
+<link rel="stylesheet" href="css/pckt.css?v=202612191640">
 </head>
 <body>
 <header id="top">
@@ -54,6 +54,13 @@
     <div id="logList" class="list"></div>
   </section>
 
+  <section id="v-watch" class="view">
+    <div class="bar"><span>WATCHLIST</span><button id="wRefresh">REFRESH</button></div>
+    <div class="row wrap"><input id="wQ" type="text" placeholder="Registration, callsign, hex or type" autocapitalize="characters" autocomplete="off" spellcheck="false" style="flex:1"><button id="wAdd">ADD</button></div>
+    <div class="row">Alert within <input id="wMi" type="number" inputmode="numeric" min="5" max="300" step="5"> mi of you</div>
+    <div id="wList" class="list"></div>
+  </section>
+
   <section id="v-set" class="view">
     <div id="setBody"></div>
   </section>
@@ -72,6 +79,7 @@
 <nav id="tabs">
   <button data-v="scope" class="on">SCOPE</button>
   <button data-v="sky">SKY</button>
+  <button data-v="watch">WATCH</button>
   <button data-v="log">LOG</button>
   <button data-v="set">SET</button>
 </nav>
@@ -79,6 +87,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="js/main.js?v=202612191629"></script>
+<script type="module" src="js/main.js?v=202612191640"></script>
 </body>
 </html>
