@@ -1,10 +1,10 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191615';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191615';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191615';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191615';
-import * as push from './push.js?v=202612191615';
-import { setBasemap } from './scope.js?v=202612191615';
+import { planes, find, feed } from './data.js?v=202612191629';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191629';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191629';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191629';
+import * as push from './push.js?v=202612191629';
+import { setBasemap } from './scope.js?v=202612191629';
 
 const $ = id => document.getElementById(id);
 
@@ -197,6 +197,18 @@ export async function renderSet() {
   <p class="note" id="sSrvLoc"></p>
   ${on ? '<div class="btns"><button id="sSendLoc">SEND MY LOCATION NOW</button></div>' : ''}
 
+  <h3>FOLLOW ME WITH OWNTRACKS</h3>
+  ${on ? `<p>The most battery-friendly way to keep the server's location current: the free OwnTracks app reports your position in the background whenever you've actually moved.</p>
+  <ol>
+    <li>Install <b>OwnTracks</b> from the App Store and allow location access <b>Always</b>.</li>
+    <li>In OwnTracks, tap the (i) button > <b>Settings</b>. Set <b>Mode</b> to <b>HTTP</b>.</li>
+    <li>Set <b>URL</b> to the address below. Leave authentication off.</li>
+    <li>Back on the map, tap the monitoring button (top left) until it says <b>Significant</b>.</li>
+  </ol>
+  <code>${esc(push.owntracksUrl())}</code>
+  <div class="btns"><button id="sCopyOt">COPY ADDRESS</button></div>
+  <p class="note">Significant mode lets iOS wake OwnTracks only after real movement (around 500 m), so it uses almost no battery. Move mode reports more often but drains more. The address includes this device's private key. Don't share it.</p>` : '<p class="note">Turn on push first. This section then shows the address for OwnTracks.</p>'}
+
   <h3>FOLLOW ME WITH SHORTCUTS</h3>
   ${on ? `<p>The push server watches the last location it got. Picket sends it whenever the app is open. To keep it current while the app is closed, add an automation in the Shortcuts app:</p>
   <ol>
@@ -263,6 +275,9 @@ export async function renderSet() {
     if (!app.obs) { app.hooks.toast('No location yet'); return; }
     try { await push.sendLocation(app.obs.lat, app.obs.lon); app.hooks.toast('Location sent'); renderSet(); } catch (e) { app.hooks.toast(e.message); }
   });
+  b('sCopyOt') && (b('sCopyOt').onclick = async () => {
+    try { await navigator.clipboard.writeText(push.owntracksUrl()); app.hooks.toast('Copied'); } catch { app.hooks.toast('Copy failed; press and hold the address instead'); }
+  });
   b('sCopy') && (b('sCopy').onclick = async () => {
     try { await navigator.clipboard.writeText(shortcut); app.hooks.toast('Copied'); } catch { app.hooks.toast('Copy failed; press and hold the address instead'); }
   });
@@ -271,7 +286,7 @@ export async function renderSet() {
       const el = b('sSrvLoc');
       if (!el) return;
       el.textContent = st.lat != null
-        ? `Server is watching ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)}, from ${st.locSrc === 'shortcut' ? 'Shortcuts' : 'the app'} ${ago(st.locAt)}. Last sky check ${st.lastTick ? ago(st.lastTick) : 'not yet'}.`
+        ? `Server is watching ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)}, from ${({ shortcut: 'Shortcuts', owntracks: 'OwnTracks' })[st.locSrc] || 'the app'} ${ago(st.locAt)}. Last sky check ${st.lastTick ? ago(st.lastTick) : 'not yet'}.`
         : 'Server has no location for this device yet.';
     }).catch(() => {});
   }

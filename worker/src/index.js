@@ -6,6 +6,7 @@
 //        POST /settings           {key, rules, quiet, tz}
 //        POST /test               {key} send a test notification
 //        GET  /loc?k=&lat=&lon=   update the watched location (used by the iOS Shortcut)
+//        POST /owntracks?k=       location updates from the OwnTracks app (HTTP mode)
 //        GET  /status?k=          watched location, rules and last check time
 //        GET  /log?k=             alerts sent to this device
 //        GET  /air?lat=&lon=&r=   live aircraft near a point (nm), cached a few seconds
@@ -126,6 +127,19 @@ export default {
         const hex = (q('hex') || '').toLowerCase();
         if (!/^[0-9a-f]{6}$/.test(hex)) return json({ src: null }, 200, headers);
         return json(await cached(ctx, `photo/${hex}`, 86400, () => photo(hex, q('reg'))), 200, headers);
+      }
+
+      // OwnTracks (iOS app) in HTTP mode posts {_type: 'location', lat, lon, tst, ...} and expects a JSON array back.
+      // The key comes from ?k= in the URL, or from the password of HTTP Basic auth.
+      if (p === '/owntracks') {
+        let key = q('k');
+        const auth = req.headers.get('Authorization') || '';
+        if (!key && auth.startsWith('Basic ')) { try { key = atob(auth.slice(6)).split(':').slice(1).join(':'); } catch { /* bad header */ } }
+        const msg = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+        if (key && msg._type === 'location' && Number.isFinite(msg.lat) && Number.isFinite(msg.lon)) {
+          await stub(env).fetch(`https://do/loc?k=${encodeURIComponent(key)}&lat=${msg.lat}&lon=${msg.lon}&src=owntracks`);
+        }
+        return new Response('[]', { headers: { 'Content-Type': 'application/json', ...headers } });
       }
 
       const doPaths = ['/vapid', '/subscribe', '/unsubscribe', '/settings', '/test', '/loc', '/status', '/log'];

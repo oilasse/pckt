@@ -43,7 +43,15 @@ The workflow also runs on its own every Monday to refresh the aircraft list, and
 3. **SET > Push alerts > TURN ON**, then **Allow**.
 4. Tap **TEST PUSH**.
 
-## 6. Follow your location with Shortcuts
+## 6. Follow your location with OwnTracks (recommended)
+
+OwnTracks is a free location app that reports your position in the background. In Significant mode iOS only wakes it after real movement (around 500 m), so it uses almost no battery.
+
+1. Install **OwnTracks** from the App Store and allow location access **Always**.
+2. OwnTracks > (i) > **Settings**: **Mode** HTTP, **URL** the address shown in Picket under **SET > Follow me with OwnTracks** (it ends in `/owntracks?k=` plus this device's key). No authentication.
+3. On the OwnTracks map, tap the monitoring button until it reads **Significant**.
+
+## 7. Or: follow your location with Shortcuts
 
 The server watches the last location it received. Picket sends it whenever the app is open. To keep it current while the app is closed, set up a Shortcuts automation. **SET > Follow me with Shortcuts** shows the exact address with this device's key in it.
 

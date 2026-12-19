@@ -1,6 +1,6 @@
 // Browser side of push notifications and the server's copy of this device's settings.
-import { PUSH_URL } from './config.js?v=202612191615';
-import { settings, saveSettings } from './store.js?v=202612191615';
+import { PUSH_URL } from './config.js?v=202612191629';
+import { settings, saveSettings } from './store.js?v=202612191629';
 
 export const serverUrl = () => (settings.pushServer || PUSH_URL || '').replace(/\/+$/, '');
 
@@ -86,4 +86,5 @@ export async function sendLocation(lat, lon) {
 export const test = () => post('/test', { key: settings.key });
 export const status = () => getJson(`/status?k=${encodeURIComponent(settings.key)}`);
 export const serverLog = () => getJson(`/log?k=${encodeURIComponent(settings.key)}`);
+export const owntracksUrl = () => `${serverUrl()}/owntracks?k=${encodeURIComponent(settings.key)}`;
 export const shortcutUrl = () => `${serverUrl()}/loc?k=${encodeURIComponent(settings.key)}&lat=LAT&lon=LON`;
