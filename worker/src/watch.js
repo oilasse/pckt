@@ -158,7 +158,7 @@ export class Watch {
     if (path === '/status') {
       const rec = await this.rec(url.searchParams.get('k'));
       if (!rec) return json({ error: 'unknown key' }, 404);
-      return json({ lat: rec.lat, lon: rec.lon, elevM: rec.elevM, locAt: rec.locAt, locSrc: rec.locSrc, rules: rec.rules, quiet: rec.quiet || null, lastTick: (await this.s.get('lastTick')) || null });
+      return json({ lat: rec.lat, lon: rec.lon, elevM: rec.elevM, locAt: rec.locAt, locSrc: rec.locSrc, rules: rec.rules, quiet: rec.quiet || null, lastTick: (await this.s.get('lastTick')) || null, feedErr: (await this.s.get('feedErr')) || null });
     }
 
     if (path === '/log') {
@@ -198,6 +198,7 @@ export class Watch {
       if (r && r.lat != null) recs.push([k, r]);
     }
     await this.s.put('lastTick', now);
+    this.feedErr = null;
     if (!recs.length) return;
 
     // one feed request per ~5 km cell of watched locations
@@ -208,8 +209,8 @@ export class Watch {
       r._cell = cell;
     }
     for (const f of feeds.values()) {
-      try { f.ac = (await fetchFeed(f.lat, f.lon, RADIUS_NM)).map(a => norm(a, now)).filter(Boolean); }
-      catch (e) { console.log('feed failed', e.message); f.ac = []; }
+      try { f.ac = (await fetchFeed(this.env, f.lat, f.lon, RADIUS_NM)).map(a => norm(a, now)).filter(Boolean); }
+      catch (e) { console.log('feed failed', e.message); this.feedErr = e.message; f.ac = []; }
     }
 
     // circling history
@@ -232,6 +233,7 @@ export class Watch {
       }
     }
     await this.s.put('hist', hist);
+    if (this.feedErr) await this.s.put('feedErr', { t: now, err: this.feedErr }); 
 
     const vapid = await this.vapid();
     for (const [key, rec] of recs) {

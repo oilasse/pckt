@@ -19,20 +19,31 @@ In this repo: **Settings > Secrets and variables > Actions > New repository secr
 
 Cloudflare only shows a token once. If you don't have EET's saved, make a new one: **My Profile > API Tokens > Create Token > Edit Cloudflare Workers**, your account under Account Resources, **All zones** under Zone Resources.
 
-## 3. Deploy the push server
+## 3. Feed key
 
-**Actions > Deploy push server > Run workflow.** It refreshes the notable-aircraft list and deploys the Worker as `pckt-push`. The address will be `https://pckt-push.stormyfields.workers.dev`, which is already set in `js/config.js`. If your subdomain is different, change it there or in the app under **SET > Server**.
+The free plane feeds ration requests by IP address, and a Cloudflare Worker shares its address with everyone else on Cloudflare, so the server needs a key of its own.
+
+1. Get a free key at https://flyitalyadsb.com/data/api/ (it arrives by email in about a minute).
+2. Add it to this repo as a secret named `FLYITALY_KEY`.
+
+Optional extras, if you ever get them: `AIRPLANES_KEY` (airplanes.live) and `ADSBLOL_KEY` (adsb.lol). The server tries airplanes.live, then FlyItalyADSB, then adsb.lol, then adsb.fi.
+
+Check what the server can reach at `https://pckt-push.stormyfields.workers.dev/diag`.
+
+## 4. Deploy the push server
+
+**Actions > Deploy push server > Run workflow.** It refreshes the notable-aircraft list, deploys the Worker as `pckt-push` and copies the feed key into it. Run it again whenever you add or change a key. The address will be `https://pckt-push.stormyfields.workers.dev`, which is already set in `js/config.js`. If your subdomain is different, change it there or in the app under **SET > Server**.
 
 The workflow also runs on its own every Monday to refresh the aircraft list, and whenever `worker/`, `js/sky.js` or `data/alertdb.json` changes.
 
-## 4. Turn on alerts
+## 5. Turn on alerts
 
 1. On iPhone, open `https://oilasse.github.io/pckt/` in Safari, then **Share > Add to Home Screen**.
 2. Open Picket from the Home Screen and allow location.
 3. **SET > Push alerts > TURN ON**, then **Allow**.
 4. Tap **TEST PUSH**.
 
-## 5. Follow your location with Shortcuts
+## 6. Follow your location with Shortcuts
 
 The server watches the last location it received. Picket sends it whenever the app is open. To keep it current while the app is closed, set up a Shortcuts automation. **SET > Follow me with Shortcuts** shows the exact address with this device's key in it.
 

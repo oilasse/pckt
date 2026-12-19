@@ -50,3 +50,21 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         working-directory: worker
         run: npx --yes wrangler@4 deploy
+
+      - name: Feed keys
+        if: steps.check.outputs.ready == 'true'
+        working-directory: worker
+        env:
+          FLYITALY_KEY: ${{ secrets.FLYITALY_KEY }}
+          ADSBLOL_KEY: ${{ secrets.ADSBLOL_KEY }}
+          AIRPLANES_KEY: ${{ secrets.AIRPLANES_KEY }}
+        run: |
+          for name in FLYITALY_KEY ADSBLOL_KEY AIRPLANES_KEY; do
+            value=$(printenv "$name" || true)
+            if [ -n "$value" ]; then
+              printf '%s' "$value" | npx --yes wrangler@4 secret put "$name"
+              echo "Set $name"
+            else
+              echo "$name not set in GitHub secrets; skipping"
+            fi
+          done

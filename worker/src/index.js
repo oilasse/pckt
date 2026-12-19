@@ -12,9 +12,10 @@
 //        GET  /find?q=            search the live feed by hex, callsign, registration or type
 //        GET  /route?cs=&lat=&lon=  origin/destination for a callsign, when known
 //        GET  /photo?hex=&reg=    airframe photo from planespotters.net
+//        GET  /diag               which feeds answer, with which keys
 // Cron:  every minute, the Watch Durable Object checks the sky over every watched location.
 
-import { feedPath } from './feed.js';
+import { feed, diag, sources } from './feed.js';
 export { Watch } from './watch.js';
 
 const UA = 'Picket (github.com/oilasse/pckt)';
@@ -48,10 +49,10 @@ async function cached(ctx, key, maxAge, fn) {
   return data;
 }
 
-async function route(cs, lat, lon) {
+async function route(env, cs, lat, lon) {
   const r = await fetch('https://api.adsb.lol/api/0/routeset', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+    headers: { 'Content-Type': 'application/json', 'User-Agent': UA, ...(env.ADSBLOL_KEY ? { 'x-api-key': env.ADSBLOL_KEY } : {}) },
     body: JSON.stringify({ planes: [{ callsign: cs, lat: +lat || 0, lng: +lon || 0 }] }),
   });
   if (!r.ok) return { callsign: cs, known: false };
@@ -80,17 +81,17 @@ async function photo(hex, reg) {
   return { src: null };
 }
 
-async function find(q) {
+async function find(env, q) {
   q = q.trim().toUpperCase().replace(/\s+/g, '');
   if (!q || q.length > 10 || !/^[A-Z0-9-]+$/.test(q)) return { ac: [] };
-  const paths = [];
-  if (/^[0-9A-F]{6}$/.test(q)) paths.push(`hex/${q.toLowerCase()}`);
-  paths.push(`callsign/${q}`, `reg/${q}`);
-  if (q.length <= 4) paths.push(`type/${q}`);
-  for (const p of paths) {
+  const tries = [];
+  if (/^[0-9A-F]{6}$/.test(q)) tries.push(['hex', q.toLowerCase()]);
+  tries.push(['callsign', q], ['reg', q]);
+  if (q.length <= 4) tries.push(['type', q]);
+  for (const [kind, arg] of tries) {
     try {
-      const r = await feedPath(p);
-      if (r.ac.length) return { ac: r.ac.slice(0, 200), by: p.split('/')[0] };
+      const r = await feed(env, kind, arg);
+      if (r.ac.length) return { ac: r.ac.slice(0, 200), by: kind };
     } catch { /* next */ }
   }
   return { ac: [] };
@@ -110,16 +111,16 @@ export default {
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'lat/lon' }, 400, headers);
         const key = `air/${lat.toFixed(2)}/${lon.toFixed(2)}/${r}`;
         const data = await cached(ctx, key, 4, async () => {
-          const f = await feedPath(`point/${lat.toFixed(4)}/${lon.toFixed(4)}/${r}`);
+          const f = await feed(env, 'point', lat.toFixed(4), lon.toFixed(4), r);
           return { ac: f.ac, now: f.now, src: f.src };
         });
         return json(data, 200, headers);
       }
-      if (p === '/find') return json(await cached(ctx, `find/${(q('q') || '').toUpperCase()}`, 10, () => find(q('q') || '')), 200, headers);
+      if (p === '/find') return json(await cached(ctx, `find/${(q('q') || '').toUpperCase()}`, 10, () => find(env, q('q') || '')), 200, headers);
       if (p === '/route') {
         const cs = (q('cs') || '').trim().toUpperCase();
         if (!/^[A-Z0-9]{2,8}$/.test(cs)) return json({ known: false }, 200, headers);
-        return json(await cached(ctx, `route/${cs}`, 1800, () => route(cs, q('lat'), q('lon'))), 200, headers);
+        return json(await cached(ctx, `route/${cs}`, 1800, () => route(env, cs, q('lat'), q('lon'))), 200, headers);
       }
       if (p === '/photo') {
         const hex = (q('hex') || '').toLowerCase();
@@ -136,16 +137,7 @@ export default {
         });
         return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
       }
-      if (p === '/diag') {
-        const out = {};
-        for (const u of ['https://opendata.adsb.fi/api/v3/lat/30.5/lon/-97.8/dist/10', 'https://avioadsb.org/v1/point/30.5/-97.8/10', 'https://api.adsb.lol/v2/point/30.5/-97.8/10', 'https://opensky-network.org/api/states/all?lamin=30.3&lomin=-98&lamax=30.7&lomax=-97.6']) {
-          try {
-            const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
-            out[new URL(u).hostname] = { status: r.status, retry: r.headers.get('retry-after'), body: (await r.text()).slice(0, 160) };
-          } catch (e) { out[new URL(u).hostname] = { error: String(e.message || e) }; }
-        }
-        return json(out, 200, headers);
-      }
+      if (p === '/diag') return json({ order: sources(env).map(x => x.id), feeds: await diag(env) }, 200, headers);
       if (p === '/') return new Response('Picket push server', { headers });
       return json({ error: 'not found' }, 404, headers);
     } catch (e) {
@@ -154,6 +146,9 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    // adsb.lol's free key allows 1,000 requests a day: without a bigger feed, check every 2 minutes
+    const big = env.FLYITALY_KEY || env.AIRPLANES_KEY;
+    if (!big && new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 2) return;
     ctx.waitUntil(stub(env).fetch('https://do/tick', { method: 'POST', body: '{}' }));
   },
 };

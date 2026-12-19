@@ -1,14 +1,18 @@
 // Live aircraft: polling, per-aircraft trails, the notable-aircraft database, routes and photos.
-import { norm, distM, NM } from './sky.js?v=202612191500';
-import { serverUrl } from './push.js?v=202612191500';
+import { norm, distM, NM } from './sky.js?v=202612191604';
+import { serverUrl } from './push.js?v=202612191604';
 
 export const planes = new Map();       // hex -> { ac, trail: [{t, lat, lon, alt, gs}], firstT }
 export let DB = {};
-export const feed = { ok: false, src: '', at: 0, err: '', count: 0, mode: 'direct' };
+export const feed = { ok: false, src: '', at: 0, err: '', count: 0, mode: 'proxy' };
 const listeners = new Set();
 export const onUpdate = fn => listeners.add(fn);
 
-const DIRECT = ['https://api.airplanes.live/v2', 'https://api.adsb.lol/v2'];
+// Used only when no push server is set or it fails: the browser asks the feeds itself.
+const DIRECT = [
+  { host: 'adsb.lol', point: (la, lo, nm) => `https://api.adsb.lol/v2/point/${la}/${lo}/${nm}`, base: 'https://api.adsb.lol/v2' },
+  { host: 'adsb.fi', point: (la, lo, nm) => `https://opendata.adsb.fi/api/v3/lat/${la}/lon/${lo}/dist/${nm}`, base: 'https://opendata.adsb.fi/api/v2' },
+];
 const TRAIL_MS = 2 * 3600e3;
 
 export async function loadDb() {
@@ -28,22 +32,26 @@ async function getJson(url, timeout = 8000) {
   } finally { clearTimeout(tm); }
 }
 
-// Try the feeds directly from the browser; if that is blocked (CORS), go through the push server.
+// Through the push server (it holds the feed keys); straight from the browser if that fails.
 async function fetchPoint(lat, lon, nm) {
-  const path = `point/${lat.toFixed(4)}/${lon.toFixed(4)}/${nm}`;
-  if (feed.mode === 'direct') {
-    for (const base of DIRECT) {
-      try {
-        const j = await getJson(`${base}/${path}`);
-        feed.src = new URL(base).hostname;
-        return j.ac || [];
-      } catch { /* next */ }
-    }
-    if (serverUrl()) feed.mode = 'proxy';
+  const la = lat.toFixed(4), lo = lon.toFixed(4);
+  if (serverUrl()) {
+    try {
+      const j = await getJson(`${serverUrl()}/air?lat=${la}&lon=${lo}&r=${nm}`);
+      feed.mode = 'proxy';
+      feed.src = j.src || 'server';
+      return j.ac || [];
+    } catch { /* try direct */ }
   }
-  const j = await getJson(`${serverUrl()}/air?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&r=${nm}`);
-  feed.src = `${j.src || 'feed'} via server`;
-  return j.ac || [];
+  for (const d of DIRECT) {
+    try {
+      const j = await getJson(d.point(la, lo, nm));
+      feed.mode = 'direct';
+      feed.src = d.host;
+      return j.ac || j.aircraft || [];
+    } catch { /* next */ }
+  }
+  throw new Error('no feed answered');
 }
 
 let busy = false;
@@ -108,9 +116,9 @@ export async function find(q) {
   tries.push(`callsign/${q}`, `reg/${q}`);
   if (q.length <= 4) tries.push(`type/${q}`);
   for (const t of tries) {
-    for (const base of DIRECT) {
+    for (const d of DIRECT) {
       try {
-        const ac = (await getJson(`${base}/${t}`)).ac || [];
+        const ac = (await getJson(`${d.base}/${t}`)).ac || [];
         if (ac.length) return ac.map(a => norm(a)).filter(Boolean);
         break;
       } catch { /* next */ }
