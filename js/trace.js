@@ -1,7 +1,8 @@
 // Horizon tracing: stand in a spot, aim the camera along the tops of trees and roofs,
 // and tap MARK at each high point. Heading and tilt come from the phone's sensors.
-import { compass, spotLabel } from './sky.js?v=202612191728';
-import { CAM_VFOV } from './ar.js?v=202612191728';
+import { compass, spotLabel } from './sky.js?v=202612191733';
+import { CAM_VFOV } from './ar.js?v=202612191733';
+import { startOrientation, smoother } from './orient.js?v=202612191733';
 
 
 // marks [{az, el}] -> n numbers (every 360/n degrees from north): the highest mark in each slice,
@@ -56,14 +57,11 @@ export async function openTrace(spot, onSave) {
     el.querySelector('video').srcObject = stream;
   } catch { $('tHint').textContent = 'No camera, so sight along the top edge of the phone instead. ' + $('tHint').textContent; }
 
+  // same gyro-steered, compass-corrected camera direction as camera mode
+  const ori = startOrientation();
+  const sm = smoother(0.1);
   let az = null, elv = null;
-  const onOri = e => {
-    if (e.webkitCompassHeading != null) az = e.webkitCompassHeading;
-    else if (e.absolute && e.alpha != null) az = (360 - e.alpha) % 360;
-    if (e.beta != null) elv = Math.max(-10, Math.min(85, e.beta - 90));
-  };
-  window.addEventListener('deviceorientation', onOri);
-  window.addEventListener('deviceorientationabsolute', onOri);
+  const oriTick = setInterval(() => { sm.step(ori); if (sm.heading != null) { az = sm.heading; elv = Math.max(-10, Math.min(85, sm.pitch)); } }, 30);
 
   const marks = [];
   const auto = [];
@@ -181,8 +179,8 @@ export async function openTrace(spot, onSave) {
   const close = () => {
     clearInterval(tick);
     clearInterval(autoTick);
-    window.removeEventListener('deviceorientation', onOri);
-    window.removeEventListener('deviceorientationabsolute', onOri);
+    clearInterval(oriTick);
+    ori.stop();
     if (stream) stream.getTracks().forEach(t => t.stop());
     el.remove();
   };

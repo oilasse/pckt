@@ -1,12 +1,12 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191728';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191728';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191728';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191728';
-import { openTrace } from './trace.js?v=202612191728';
-import { openCamera } from './ar.js?v=202612191728';
-import * as push from './push.js?v=202612191728';
-import { setBasemap } from './scope.js?v=202612191728';
+import { planes, find, feed } from './data.js?v=202612191733';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191733';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191733';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191733';
+import { openTrace } from './trace.js?v=202612191733';
+import { openCamera } from './ar.js?v=202612191733';
+import * as push from './push.js?v=202612191733';
+import { setBasemap } from './scope.js?v=202612191733';
 
 const $ = id => document.getElementById(id);
 

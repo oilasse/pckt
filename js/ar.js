@@ -1,9 +1,10 @@
 // Camera mode: live camera with labels over the aircraft, placed from the phone's compass and
 // tilt. Compasses drift, so dragging the view shifts the labels and the correction is kept.
-import { planes, posNow } from './data.js?v=202612191728';
-import { app, info, ident, sightOpts } from './app.js?v=202612191728';
-import { settings, saveSettings } from './store.js?v=202612191728';
-import { look, sizeOf, spotsFor, horizonAt, compass, MI, NM, fmtAlt } from './sky.js?v=202612191728';
+import { planes, posNow } from './data.js?v=202612191733';
+import { app, info, ident, sightOpts } from './app.js?v=202612191733';
+import { settings, saveSettings } from './store.js?v=202612191733';
+import { look, sizeOf, spotsFor, horizonAt, compass, MI, NM, fmtAlt } from './sky.js?v=202612191733';
+import { startOrientation, smoother } from './orient.js?v=202612191733';
 
 export const CAM_VFOV = 63;              // iPhone main camera, long side of the frame, degrees
 const wrap = d => ((d + 540) % 360) - 180;
@@ -34,22 +35,10 @@ export async function openCamera() {
     video.srcObject = stream;
   } catch { $('arNote').textContent = 'No camera. Labels still follow where the phone points.'; }
 
-  // sensors, smoothed (heading on the circle)
-  let hd = null, pitch = null, roll = 0, sx = 0, sy = 0;
-  const onOri = e => {
-    let h = null;
-    if (e.webkitCompassHeading != null) h = e.webkitCompassHeading;
-    else if (e.absolute && e.alpha != null) h = (360 - e.alpha) % 360;
-    if (h != null) {
-      const r = h * Math.PI / 180;
-      sx = sx * 0.8 + Math.sin(r) * 0.2; sy = sy * 0.8 + Math.cos(r) * 0.2;
-      hd = (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360;
-    }
-    if (e.beta != null) pitch = pitch == null ? e.beta - 90 : pitch * 0.8 + (e.beta - 90) * 0.2;
-    if (e.gamma != null) roll = roll * 0.8 + e.gamma * 0.2;
-  };
-  window.addEventListener('deviceorientation', onOri);
-  window.addEventListener('deviceorientationabsolute', onOri);
+  // sensors: gyro-steered camera direction, compass-corrected, then smoothed per frame
+  const ori = startOrientation();
+  const sm = smoother(0.12);
+  const lab = new Map();     // hex -> smoothed {az, el} so labels glide between position reports
 
   const off = settings.arOffset || (settings.arOffset = { az: 0, el: 0 });
   let hits = [];
@@ -93,6 +82,8 @@ export async function openCamera() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     hits = [];
+    sm.step(ori);
+    const hd = sm.heading, pitch = sm.pitch, roll = sm.roll;
     if (hd == null || pitch == null || !app.obs) {
       if (!app.obs) $('arRead').textContent = 'Waiting for your location...';
       return;
@@ -100,7 +91,7 @@ export async function openCamera() {
     const head = (hd + off.az + 360) % 360, tilt = pitch + off.el;
     $('arRead').textContent = `${compass(head)} ${String(Math.round(head)).padStart(3, '0')}° · ${Math.round(tilt)}° up`;
     const f = focal(), cx = W / 2, cy = H / 2;
-    const rr = -roll * Math.PI / 180, cr = Math.cos(rr), sr = Math.sin(rr);
+    const rr = roll * Math.PI / 180, cr = Math.cos(rr), sr = Math.sin(rr);
     const proj = (az, elv) => {
       const da = wrap(az - head), de = elv - tilt;
       if (Math.abs(da) > 80 || Math.abs(de) > 80) return null;
@@ -133,6 +124,12 @@ export async function openCamera() {
       const [la, lo] = posNow(p.ac, now);
       const lk = look(app.obs, { ...p.ac, lat: la, lon: lo }, sizeOf(p.ac, i.row), settings.rules.sight, sightOpts());
       if (lk.elev == null || lk.elev < -2 || lk.distM > 60 * NM) continue;
+      const prev = lab.get(p.ac.hex);
+      if (prev && Math.abs(lk.az - prev.az) < 20) {
+        prev.az = (prev.az + ((lk.az - prev.az + 540) % 360 - 180) * 0.15 + 360) % 360;
+        prev.el += (lk.elev - prev.el) * 0.15;
+        lk.az = prev.az; lk.elev = prev.el;
+      } else lab.set(p.ac.hex, { az: lk.az, el: lk.elev });
       const col = i.urgent ? '#ff4d4d' : i.watched ? '#ffc04d' : i.notable ? '#3fe6ff' : '#46ff96';
       const pt = proj(lk.az, lk.elev);
       const onScreen = pt && pt[0] > -20 && pt[0] < W + 20 && pt[1] > -20 && pt[1] < H + 20;
@@ -169,8 +166,7 @@ export async function openCamera() {
   function close() {
     alive = false;
     cancelAnimationFrame(raf);
-    window.removeEventListener('deviceorientation', onOri);
-    window.removeEventListener('deviceorientationabsolute', onOri);
+    ori.stop();
     if (stream) stream.getTracks().forEach(t => t.stop());
     el.remove();
   }
