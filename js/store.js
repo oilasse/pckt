@@ -1,5 +1,5 @@
 // Saved settings and the spotting log (localStorage).
-import { DEFAULT_RULES } from './sky.js?v=202612191713';
+import { DEFAULT_RULES } from './sky.js?v=202612191728';
 
 const P = 'pckt:';
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(P + k)); return v ?? d; } catch { return d; } };
@@ -17,6 +17,7 @@ const DEFAULTS = {
   sweep: true,
   view: null,              // last map center/zoom
   obs: null,               // last known position {lat, lon, elevM, t}
+  arOffset: { az: 0, el: 0 }, // camera mode alignment correction, degrees
 };
 
 const saved = load('settings', {});

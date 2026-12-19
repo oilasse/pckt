@@ -1,6 +1,7 @@
 // Horizon tracing: stand in a spot, aim the camera along the tops of trees and roofs,
 // and tap MARK at each high point. Heading and tilt come from the phone's sensors.
-import { compass, spotLabel } from './sky.js?v=202612191713';
+import { compass, spotLabel } from './sky.js?v=202612191728';
+import { CAM_VFOV } from './ar.js?v=202612191728';
 
 
 // marks [{az, el}] -> n numbers (every 360/n degrees from north): the highest mark in each slice,
@@ -67,7 +68,7 @@ export async function openTrace(spot, onSave) {
   const marks = [];
   const auto = [];
   let autoOn = false, lastSky = null, autoNote = '';
-  const VFOV = 63;                       // iPhone main camera, long side of the frame, degrees
+  const VFOV = CAM_VFOV;
   const work = document.createElement('canvas');
   const wctx = work.getContext('2d', { willReadFrequently: true });
   const video = el.querySelector('video');

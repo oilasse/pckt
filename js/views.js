@@ -1,11 +1,12 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191713';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191713';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191713';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191713';
-import { openTrace } from './trace.js?v=202612191713';
-import * as push from './push.js?v=202612191713';
-import { setBasemap } from './scope.js?v=202612191713';
+import { planes, find, feed } from './data.js?v=202612191728';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191728';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191728';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES, horizonAt, distM, fmtAlt, spotsFor, HOME_RADIUS_M, spotLabel, HZ_N } from './sky.js?v=202612191728';
+import { openTrace } from './trace.js?v=202612191728';
+import { openCamera } from './ar.js?v=202612191728';
+import * as push from './push.js?v=202612191728';
+import { setBasemap } from './scope.js?v=202612191728';
 
 const $ = id => document.getElementById(id);
 
@@ -22,6 +23,7 @@ export function initSky() {
     for (const [hex, px, py] of skyPts) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < bd) { bd = d; best = hex; } }
     if (best) app.hooks.select(best);
   });
+  $('btnCam').onclick = () => openCamera();
   $('btnCompass').onclick = async () => {
     if (heading != null) { heading = null; $('btnCompass').textContent = 'USE COMPASS'; $('skyHead').textContent = 'North up'; return; }
     try {
