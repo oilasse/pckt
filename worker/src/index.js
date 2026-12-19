@@ -140,7 +140,7 @@ export default {
         const out = {};
         for (const u of ['https://opendata.adsb.fi/api/v3/lat/30.5/lon/-97.8/dist/10', 'https://avioadsb.org/v1/point/30.5/-97.8/10', 'https://api.adsb.lol/v2/point/30.5/-97.8/10', 'https://opensky-network.org/api/states/all?lamin=30.3&lomin=-98&lamax=30.7&lomax=-97.6']) {
           try {
-            const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+            const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
             out[new URL(u).hostname] = { status: r.status, retry: r.headers.get('retry-after'), body: (await r.text()).slice(0, 160) };
           } catch (e) { out[new URL(u).hostname] = { error: String(e.message || e) }; }
         }
