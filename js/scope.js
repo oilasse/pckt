@@ -1,9 +1,9 @@
 // The radar scope: Leaflet map with a canvas on top for the sweep, range rings and targets.
-import { settings, saveSettings } from './store.js?v=202612191604';
-import { DEFAULT_CENTER } from './config.js?v=202612191604';
-import { planes, posNow, feed } from './data.js?v=202612191604';
-import { app, info, passes, ident } from './app.js?v=202612191604';
-import { NM, distM } from './sky.js?v=202612191604';
+import { settings, saveSettings } from './store.js?v=202612191612';
+import { DEFAULT_CENTER, MAPBOX_TOKEN } from './config.js?v=202612191612';
+import { planes, posNow, feed } from './data.js?v=202612191612';
+import { app, info, passes, ident } from './app.js?v=202612191612';
+import { NM, distM } from './sky.js?v=202612191612';
 
 export let map;
 let cv, ctx, W = 0, H = 0, dpr = 1;
@@ -16,10 +16,7 @@ export function initScope(onTap) {
   const v = settings.view;
   map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, preferCanvas: true, zoomSnap: 0.25 })
     .setView(v ? [v.lat, v.lon] : (app.obs ? [app.obs.lat, app.obs.lon] : DEFAULT_CENTER), v ? v.z : 9);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 18,
-    attribution: 'Aircraft: <a href="https://flyitalyadsb.com">FlyItalyADSB</a>, <a href="https://adsb.lol">adsb.lol</a>, <a href="https://adsb.fi">adsb.fi</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  }).addTo(map);
+  setBasemap();
 
   cv = document.createElement('canvas');
   cv.id = 'scope';
@@ -46,6 +43,25 @@ export function initScope(onTap) {
     onTap(hit ? hit.ac.hex : null);
   });
   requestAnimationFrame(frame);
+}
+
+const AIR = 'Aircraft: <a href="https://flyitalyadsb.com">FlyItalyADSB</a>, <a href="https://adsb.lol">adsb.lol</a>, <a href="https://adsb.fi">adsb.fi</a>';
+let base = null;
+
+// Mapbox when a token is set, CARTO otherwise.
+export function setBasemap() {
+  if (base) map.removeLayer(base);
+  const token = (settings.mapboxToken || MAPBOX_TOKEN || '').trim();
+  base = token
+    ? L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(token)}`, {
+      tileSize: 512, zoomOffset: -1, maxZoom: 18,
+      attribution: `${AIR} | &copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/">Improve this map</a>`,
+    })
+    : L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 18,
+      attribution: `${AIR} | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    });
+  base.addTo(map);
 }
 
 // radius in nm that covers the current view (for polling)

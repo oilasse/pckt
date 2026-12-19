@@ -1,5 +1,5 @@
 // Saved settings and the spotting log (localStorage).
-import { DEFAULT_RULES } from './sky.js?v=202612191604';
+import { DEFAULT_RULES } from './sky.js?v=202612191612';
 
 const P = 'pckt:';
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(P + k)); return v ?? d; } catch { return d; } };
@@ -11,6 +11,7 @@ const DEFAULTS = {
   rules: { ...DEFAULT_RULES },
   quiet: { on: false, start: '23:00', end: '07:00' },
   filters: { mode: 'all', hideGround: true, altMin: '', altMax: '', type: '' },
+  mapboxToken: '',
   labels: true,
   rings: true,
   sweep: true,

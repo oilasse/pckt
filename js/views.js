@@ -1,9 +1,10 @@
 // SKY, LOG and SET views, plus search.
-import { planes, find, feed } from './data.js?v=202612191604';
-import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191604';
-import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191604';
-import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191604';
-import * as push from './push.js?v=202612191604';
+import { planes, find, feed } from './data.js?v=202612191612';
+import { app, info, ident, esc, ago, tagHtml } from './app.js?v=202612191612';
+import { settings, saveSettings, log, addLog, clearLog } from './store.js?v=202612191612';
+import { compass, MI, NM, DEFAULT_RARE, DEFAULT_RULES, TYPES } from './sky.js?v=202612191612';
+import * as push from './push.js?v=202612191612';
+import { setBasemap } from './scope.js?v=202612191612';
 
 const $ = id => document.getElementById(id);
 
@@ -212,6 +213,9 @@ export async function renderSet() {
   <label class="row"><input type="checkbox" data-opt="labels" ${s.labels ? 'checked' : ''}> Data blocks (callsign, altitude, speed)</label>
   <label class="row"><input type="checkbox" data-opt="rings" ${s.rings ? 'checked' : ''}> Range rings</label>
   <label class="row"><input type="checkbox" data-opt="sweep" ${s.sweep ? 'checked' : ''}> Sweep</label>
+  <p>Mapbox token</p>
+  <label class="row wrap"><input type="text" id="sMapbox" style="flex:1" placeholder="pk...." autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(s.mapboxToken)}"><button id="sMapboxSave">SAVE</button></label>
+  <p class="note">A public token from your Mapbox account (Tokens page, starts with pk.). Without one, the map uses CARTO.</p>
 
   <h3>SERVER</h3>
   <label class="row wrap"><input type="url" id="sServer" style="flex:1" value="${esc(s.pushServer || push.serverUrl())}"><button id="sServerSave">SAVE</button></label>
@@ -221,7 +225,7 @@ export async function renderSet() {
   <div class="btns"><button id="sClear">CLEAR LOG</button></div>
 
   <h3>DATA</h3>
-  <p class="note">Aircraft positions: FlyItalyADSB (CC BY-SA 4.0), adsb.lol (ODbL 1.0) and adsb.fi community feeds, non-commercial use. Notable aircraft: plane-alert-db by SDR-Enthusiasts and contributors, Open Database License. Routes: adsb.lol. Photos: planespotters.net. Map: OpenStreetMap contributors and CARTO. Elevation: Open-Meteo.</p>
+  <p class="note">Aircraft positions: FlyItalyADSB (CC BY-SA 4.0), adsb.lol (ODbL 1.0) and adsb.fi community feeds, non-commercial use. Notable aircraft: plane-alert-db by SDR-Enthusiasts and contributors, Open Database License. Routes: adsb.lol. Photos: planespotters.net. Map: Mapbox or CARTO, with OpenStreetMap contributors. Elevation: Open-Meteo.</p>
   </div>`;
 
   const b = id => document.getElementById(id);
@@ -246,6 +250,7 @@ export async function renderSet() {
   const q = () => { s.quiet = { on: b('sQuiet').checked, start: b('sQs').value || '23:00', end: b('sQe').value || '07:00' }; syncSoon(); };
   b('sQuiet').onchange = q; b('sQs').onchange = q; b('sQe').onchange = q;
   document.querySelectorAll('[data-opt]').forEach(el => { el.onchange = () => { s[el.dataset.opt] = el.checked; saveSettings(); }; });
+  b('sMapboxSave').onclick = () => { s.mapboxToken = b('sMapbox').value.trim(); saveSettings(); setBasemap(); app.hooks.toast(s.mapboxToken ? 'Mapbox on' : 'Back to CARTO'); };
   b('sServerSave').onclick = () => { s.pushServer = b('sServer').value.trim(); saveSettings(); app.hooks.toast('Saved'); renderSet(); };
   b('sClear').onclick = () => { if (confirm('Clear the whole spotting log on this device?')) { clearLog(); app.hooks.toast('Log cleared'); } };
   b('sSendLoc') && (b('sSendLoc').onclick = async () => {
